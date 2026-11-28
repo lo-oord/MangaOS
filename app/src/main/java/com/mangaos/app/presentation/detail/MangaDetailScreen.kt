@@ -114,7 +114,6 @@ import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassPanelBorder
 import com.mangaos.app.core.designsystem.glassPanelFill
-import com.mangaos.app.core.designsystem.goldBorderStroke
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.components.AppBottomSheet
@@ -258,6 +257,7 @@ private fun DetailContent(
             item {
                 DetailHero(
                     manga = manga,
+                    chapterCount = if (state.chaptersLoading) null else state.chapters.size.takeIf { it > 0 },
                     menuOpen = menuOpen,
                     onMenuOpenChange = { menuOpen = it },
                     onBack = onBack,
@@ -538,6 +538,7 @@ private fun DetailContent(
 @Composable
 private fun DetailHero(
     manga: Manga,
+    chapterCount: Int?,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -624,11 +625,15 @@ private fun DetailHero(
                         coverUrl = manga.coverUrl,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    // Drawn after the artwork so the hairline is never covered by it.
+                    // The frame follows the active theme, exactly like the cards' hairline.
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .border(goldBorderStroke(1.5.dp), RoundedCornerShape(18.dp)),
+                            .border(
+                                width = 1.5.dp,
+                                color = scheme.primary.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(18.dp),
+                            ),
                     )
                 }
                 Spacer(Modifier.width(Spacing.md))
@@ -696,6 +701,33 @@ private fun DetailHero(
             }
 
             val tiles = buildList {
+                chapterCount?.let {
+                    add(
+                        DetailTileData(
+                            icon = Icons.Outlined.FormatListBulleted,
+                            label = R.string.detail_story_chapters,
+                            value = it.toString(),
+                        ),
+                    )
+                }
+                manga.author?.takeIf { it.isNotBlank() }?.let {
+                    add(
+                        DetailTileData(
+                            icon = Icons.Outlined.Person,
+                            label = R.string.detail_author,
+                            value = it,
+                        ),
+                    )
+                }
+                manga.artist?.takeIf { it.isNotBlank() }?.let {
+                    add(
+                        DetailTileData(
+                            icon = Icons.Outlined.Brush,
+                            label = R.string.detail_artist,
+                            value = it,
+                        ),
+                    )
+                }
                 manga.year?.let {
                     add(
                         DetailTileData(
@@ -922,9 +954,13 @@ private fun DetailActionBar(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = scheme.surface.copy(alpha = 0.97f),
+        color = glassPanelFill(),
         shadowElevation = 14.dp,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            scheme.primary.copy(alpha = 0.20f),
+        ),
     ) {
         Row(
             modifier = Modifier

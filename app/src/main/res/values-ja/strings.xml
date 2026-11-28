@@ -300,6 +300,8 @@
     <string name="profile_username_rule">3〜20文字。英数字、ピリオド、アンダースコアのみ。</string>
     <string name="error_display_name_length">表示名は40文字以内で入力してください</string>
     <string name="language_switching_to">%1$s に切り替えています</string>
+    <string name="detail_author">作者</string>
+    <string name="detail_artist">作画</string>
     <string name="detail_publication_date">公開日</string>
     <string name="detail_last_update">最終更新</string>
     <string name="detail_story_chapters">チャプター</string>

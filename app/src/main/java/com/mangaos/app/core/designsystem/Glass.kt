@@ -159,9 +159,22 @@ fun GlassBackdrop(
 @Composable
 fun Modifier.glassBar(): Modifier {
     val tokens = glassTokens()
+    val scheme = MaterialTheme.colorScheme
     return this
+        .shadow(if (tokens.dark) 0.dp else 4.dp)
         .background(tokens.background)
         .background(Brush.verticalGradient(listOf(tokens.highlight, Color.Transparent)))
+        // A very soft accent wash ties the bar to the active theme, so it reads as the top edge
+        // of the same glass the cards are made of instead of a neutral strip above them.
+        .background(
+            Brush.horizontalGradient(
+                listOf(
+                    scheme.primary.copy(alpha = if (tokens.dark) 0.12f else 0.06f),
+                    Color.Transparent,
+                    scheme.tertiary.copy(alpha = if (tokens.dark) 0.10f else 0.05f),
+                ),
+            ),
+        )
         .drawBehind {
             drawLine(
                 color = tokens.border,

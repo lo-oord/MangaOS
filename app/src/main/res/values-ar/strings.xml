@@ -381,6 +381,8 @@
     <string name="sources_last_error">آخر خطأ: %1$s</string>
     <string name="sources_exclusive_hint">يعمل سيرفر واحد في كل مرة؛ تفعيل سيرفر يوقف الآخر.</string>
     <string name="language_switching_to">جارٍ التغيير إلى اللغة %1$s</string>
+    <string name="detail_author">المؤلف</string>
+    <string name="detail_artist">الرسام</string>
     <string name="detail_publication_date">تاريخ النشر</string>
     <string name="detail_last_update">آخر تحديث</string>
     <string name="detail_story_chapters">الفصول</string>
