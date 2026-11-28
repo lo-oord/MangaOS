@@ -210,6 +210,7 @@
     <string name="settings_performance_clear_confirm_title">キャッシュを消去しますか？</string>
     <string name="settings_performance_clear_confirm_message">一時的な画像とページのファイルを削除します。ライブラリとダウンロードは残ります。</string>
     <string name="settings_performance_freed">%1$s を解放しました</string>
+    <string name="settings_save_failed">この設定を保存できませんでした。以前の値が有効なままです。</string>
     <string name="settings_interaction_reduce_motion">モーションを減らす</string>
     <string name="settings_interaction_haptics">触覚フィードバック</string>
     <string name="settings_behavior_restore_last">最後の画面を復元</string>

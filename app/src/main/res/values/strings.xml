@@ -222,6 +222,7 @@
     <string name="settings_performance_clear_confirm_title">Clear cache?</string>
     <string name="settings_performance_clear_confirm_message">Temporary image and page files will be removed. Your library and downloads stay untouched.</string>
     <string name="settings_performance_freed">Freed %1$s</string>
+    <string name="settings_save_failed">That setting could not be saved. The previous value is still active.</string>
     <string name="settings_interaction_reduce_motion">Reduce motion</string>
     <string name="settings_interaction_haptics">Haptic feedback</string>
     <string name="settings_behavior_restore_last">Restore last screen</string>

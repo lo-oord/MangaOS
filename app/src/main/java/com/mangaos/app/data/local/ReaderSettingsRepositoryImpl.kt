@@ -1,7 +1,7 @@
 package com.mangaos.app.data.local
 
-import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -9,14 +9,37 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import android.util.Log
+import com.mangaos.app.core.util.SettingsFeedback
 import com.mangaos.app.domain.model.ImageFit
 import com.mangaos.app.domain.model.ReaderBackground
 import com.mangaos.app.domain.model.ReaderMode
 import com.mangaos.app.domain.model.ReaderSettings
 import com.mangaos.app.domain.repository.ReaderSettingsRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
+/**
+ * Reader preferences, stored next to the rest of the app's settings.
+ *
+ * Two rules keep this safe:
+ *  - reading never throws: every stored value is decoded leniently and then clamped into the
+ *    range the UI can render, so a legacy or corrupt value cannot crash a screen;
+ *  - writing is coalesced: dragging a slider produces one persisted update instead of one per
+ *    frame, and an update that changes nothing is not written at all.
+ */
 class ReaderSettingsRepositoryImpl(
     private val dataStore: DataStore<Preferences>,
 ) : ReaderSettingsRepository {
@@ -50,107 +73,147 @@ class ReaderSettingsRepositoryImpl(
         val autoHideDelay = longPreferencesKey("reader_auto_hide_delay")
         val showProgress = booleanPreferencesKey("reader_show_progress")
         val orientation = intPreferencesKey("reader_orientation")
-    }
 
-    override val settings: Flow<ReaderSettings> = dataStore.data.map { p ->
-        ReaderSettings(
-            readingMode = ReaderMode.valueOf(p[Keys.mode] ?: ReaderMode.VERTICAL.name),
-            autoWebtoonDetection = p[Keys.autoWebtoon] ?: true,
-            continuousReading = p[Keys.continuous] ?: true,
-            keepScreenOn = p[Keys.keepScreen] ?: true,
-            fullscreen = p[Keys.fullscreen] ?: false,
-            hideStatusBar = p[Keys.hideStatus] ?: false,
-            imageFit = ImageFit.valueOf(p[Keys.imageFit] ?: ImageFit.FIT_WIDTH.name),
-            zoomEnabled = p[Keys.zoom] ?: true,
-            marginsDp = p[Keys.margins] ?: 0,
-            imageSpacingDp = p[Keys.spacing] ?: 4,
-            backgroundColor = ReaderBackground.valueOf(p[Keys.bg] ?: ReaderBackground.BLACK.name),
-            brightness = p[Keys.brightness] ?: 1f,
-            contrast = p[Keys.contrast] ?: 1f,
-            saturation = p[Keys.saturation] ?: 1f,
-            hue = p[Keys.hue] ?: 0f,
-            grayscale = p[Keys.grayscale] ?: false,
-            invertColors = p[Keys.invert] ?: false,
-            autoScroll = p[Keys.autoScroll] ?: false,
-            autoScrollSpeed = p[Keys.autoScrollSpeed] ?: 1f,
-            preloadImages = p[Keys.preloadImages] ?: 3,
-            preloadChapters = p[Keys.preloadChapters] ?: 1,
-            cacheSizeMb = p[Keys.cacheSize] ?: 64,
-            showTopBar = p[Keys.showTop] ?: true,
-            showBottomBar = p[Keys.showBottom] ?: true,
-            autoHideControls = p[Keys.autoHide] ?: true,
-            autoHideDelayMs = p[Keys.autoHideDelay] ?: 3000L,
-            showProgressPercent = p[Keys.showProgress] ?: true,
-            screenOrientation = p[Keys.orientation] ?: 0,
+        /** Exactly the reader's own keys. Reset must never touch the user's library. */
+        val all: List<Preferences.Key<*>> = listOf(
+            mode, autoWebtoon, continuous, keepScreen, fullscreen, hideStatus, imageFit, zoom,
+            margins, spacing, bg, brightness, contrast, saturation, hue, grayscale, invert,
+            autoScroll, autoScrollSpeed, preloadImages, preloadChapters, cacheSize, showTop,
+            showBottom, autoHide, autoHideDelay, showProgress, orientation,
         )
     }
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+
+    /** The newest value the user asked for; it is the base of the next change. */
+    private var latest: ReaderSettings? = null
+
+    /** Bumped on every change so the writer below always persists the final value. */
+    private val revisions = MutableStateFlow(0L)
+
+    init {
+        scope.launch {
+            // Every burst of changes is collapsed into one write, 60 ms after the last one.
+            revisions.drop(1).collectLatest {
+                delay(WRITE_DEBOUNCE_MS)
+                persist()
+            }
+        }
+    }
+
+    override val settings: Flow<ReaderSettings> = dataStore.safeData.map { it.toReaderSettings() }
+
     override suspend fun update(transform: (ReaderSettings) -> ReaderSettings) {
-        dataStore.edit { prefs ->
-            // read current from prefs
-            val cur = ReaderSettings(
-                readingMode = ReaderMode.valueOf(prefs[Keys.mode] ?: ReaderMode.VERTICAL.name),
-                autoWebtoonDetection = prefs[Keys.autoWebtoon] ?: true,
-                continuousReading = prefs[Keys.continuous] ?: true,
-                keepScreenOn = prefs[Keys.keepScreen] ?: true,
-                fullscreen = prefs[Keys.fullscreen] ?: false,
-                hideStatusBar = prefs[Keys.hideStatus] ?: false,
-                imageFit = ImageFit.valueOf(prefs[Keys.imageFit] ?: ImageFit.FIT_WIDTH.name),
-                zoomEnabled = prefs[Keys.zoom] ?: true,
-                marginsDp = prefs[Keys.margins] ?: 0,
-                imageSpacingDp = prefs[Keys.spacing] ?: 4,
-                backgroundColor = ReaderBackground.valueOf(prefs[Keys.bg] ?: ReaderBackground.BLACK.name),
-                brightness = prefs[Keys.brightness] ?: 1f,
-                contrast = prefs[Keys.contrast] ?: 1f,
-                saturation = prefs[Keys.saturation] ?: 1f,
-                hue = prefs[Keys.hue] ?: 0f,
-                grayscale = prefs[Keys.grayscale] ?: false,
-                invertColors = prefs[Keys.invert] ?: false,
-                autoScroll = prefs[Keys.autoScroll] ?: false,
-                autoScrollSpeed = prefs[Keys.autoScrollSpeed] ?: 1f,
-                preloadImages = prefs[Keys.preloadImages] ?: 3,
-                preloadChapters = prefs[Keys.preloadChapters] ?: 1,
-                cacheSizeMb = prefs[Keys.cacheSize] ?: 64,
-                showTopBar = prefs[Keys.showTop] ?: true,
-                showBottomBar = prefs[Keys.showBottom] ?: true,
-                autoHideControls = prefs[Keys.autoHide] ?: true,
-                autoHideDelayMs = prefs[Keys.autoHideDelay] ?: 3000L,
-                showProgressPercent = prefs[Keys.showProgress] ?: true,
-                screenOrientation = prefs[Keys.orientation] ?: 0,
-            )
-            val next = transform(cur)
-            prefs[Keys.mode] = next.readingMode.name
-            prefs[Keys.autoWebtoon] = next.autoWebtoonDetection
-            prefs[Keys.continuous] = next.continuousReading
-            prefs[Keys.keepScreen] = next.keepScreenOn
-            prefs[Keys.fullscreen] = next.fullscreen
-            prefs[Keys.hideStatus] = next.hideStatusBar
-            prefs[Keys.imageFit] = next.imageFit.name
-            prefs[Keys.zoom] = next.zoomEnabled
-            prefs[Keys.margins] = next.marginsDp
-            prefs[Keys.spacing] = next.imageSpacingDp
-            prefs[Keys.bg] = next.backgroundColor.name
-            prefs[Keys.brightness] = next.brightness
-            prefs[Keys.contrast] = next.contrast
-            prefs[Keys.saturation] = next.saturation
-            prefs[Keys.hue] = next.hue
-            prefs[Keys.grayscale] = next.grayscale
-            prefs[Keys.invert] = next.invertColors
-            prefs[Keys.autoScroll] = next.autoScroll
-            prefs[Keys.autoScrollSpeed] = next.autoScrollSpeed
-            prefs[Keys.preloadImages] = next.preloadImages
-            prefs[Keys.preloadChapters] = next.preloadChapters
-            prefs[Keys.cacheSize] = next.cacheSizeMb
-            prefs[Keys.showTop] = next.showTopBar
-            prefs[Keys.showBottom] = next.showBottomBar
-            prefs[Keys.autoHide] = next.autoHideControls
-            prefs[Keys.autoHideDelay] = next.autoHideDelayMs
-            prefs[Keys.showProgress] = next.showProgressPercent
-            prefs[Keys.orientation] = next.screenOrientation
+        mutex.withLock {
+            val current = current()
+            val next = transform(current).sanitized()
+            // A slider that lands on the value it already had is not a change.
+            if (next == current) return@withLock
+            latest = next
+            revisions.value += 1
         }
     }
 
     override suspend fun reset() {
-        dataStore.edit { it.clear() }
+        mutex.withLock { latest = ReaderSettings() }
+        attempt("Could not reset the reader settings") {
+            dataStore.edit { preferences -> Keys.all.forEach { preferences.remove(it) } }
+        }
+    }
+
+    private suspend fun persist() {
+        val snapshot = mutex.withLock { latest } ?: return
+        attempt("Could not save the reader settings") {
+            dataStore.edit { preferences ->
+                if (preferences.toReaderSettings() != snapshot) preferences.write(snapshot)
+            }
+        }
+    }
+
+    private suspend fun current(): ReaderSettings {
+        latest?.let { return it }
+        val loaded = dataStore.safeData.first().toReaderSettings().sanitized()
+        latest = loaded
+        return loaded
+    }
+
+    private suspend inline fun attempt(message: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // The stored value stays as it was, so the UI keeps showing what is really saved.
+            Log.e(TAG, message, error)
+            SettingsFeedback.reportFailure()
+        }
+    }
+
+    private fun Preferences.toReaderSettings(): ReaderSettings = ReaderSettings(
+        readingMode = ReaderMode.fromStorage(this[Keys.mode]),
+        autoWebtoonDetection = this[Keys.autoWebtoon] ?: true,
+        continuousReading = this[Keys.continuous] ?: true,
+        keepScreenOn = this[Keys.keepScreen] ?: true,
+        fullscreen = this[Keys.fullscreen] ?: false,
+        hideStatusBar = this[Keys.hideStatus] ?: false,
+        imageFit = ImageFit.fromStorage(this[Keys.imageFit]),
+        zoomEnabled = this[Keys.zoom] ?: true,
+        marginsDp = this[Keys.margins] ?: 0,
+        imageSpacingDp = this[Keys.spacing] ?: 4,
+        backgroundColor = ReaderBackground.fromStorage(this[Keys.bg]),
+        brightness = this[Keys.brightness] ?: 1f,
+        contrast = this[Keys.contrast] ?: 1f,
+        saturation = this[Keys.saturation] ?: 1f,
+        hue = this[Keys.hue] ?: 0f,
+        grayscale = this[Keys.grayscale] ?: false,
+        invertColors = this[Keys.invert] ?: false,
+        autoScroll = this[Keys.autoScroll] ?: false,
+        autoScrollSpeed = this[Keys.autoScrollSpeed] ?: 1f,
+        preloadImages = this[Keys.preloadImages] ?: 3,
+        preloadChapters = this[Keys.preloadChapters] ?: 1,
+        cacheSizeMb = this[Keys.cacheSize] ?: 64,
+        showTopBar = this[Keys.showTop] ?: true,
+        showBottomBar = this[Keys.showBottom] ?: true,
+        autoHideControls = this[Keys.autoHide] ?: true,
+        autoHideDelayMs = this[Keys.autoHideDelay] ?: 3000L,
+        showProgressPercent = this[Keys.showProgress] ?: true,
+        screenOrientation = this[Keys.orientation] ?: 0,
+    ).sanitized()
+
+    private fun MutablePreferences.write(value: ReaderSettings) {
+        this[Keys.mode] = value.readingMode.name
+        this[Keys.autoWebtoon] = value.autoWebtoonDetection
+        this[Keys.continuous] = value.continuousReading
+        this[Keys.keepScreen] = value.keepScreenOn
+        this[Keys.fullscreen] = value.fullscreen
+        this[Keys.hideStatus] = value.hideStatusBar
+        this[Keys.imageFit] = value.imageFit.name
+        this[Keys.zoom] = value.zoomEnabled
+        this[Keys.margins] = value.marginsDp
+        this[Keys.spacing] = value.imageSpacingDp
+        this[Keys.bg] = value.backgroundColor.name
+        this[Keys.brightness] = value.brightness
+        this[Keys.contrast] = value.contrast
+        this[Keys.saturation] = value.saturation
+        this[Keys.hue] = value.hue
+        this[Keys.grayscale] = value.grayscale
+        this[Keys.invert] = value.invertColors
+        this[Keys.autoScroll] = value.autoScroll
+        this[Keys.autoScrollSpeed] = value.autoScrollSpeed
+        this[Keys.preloadImages] = value.preloadImages
+        this[Keys.preloadChapters] = value.preloadChapters
+        this[Keys.cacheSize] = value.cacheSizeMb
+        this[Keys.showTop] = value.showTopBar
+        this[Keys.showBottom] = value.showBottomBar
+        this[Keys.autoHide] = value.autoHideControls
+        this[Keys.autoHideDelay] = value.autoHideDelayMs
+        this[Keys.showProgress] = value.showProgressPercent
+        this[Keys.orientation] = value.screenOrientation
+    }
+
+    private companion object {
+        const val TAG = "ReaderSettings"
+        const val WRITE_DEBOUNCE_MS = 60L
     }
 }

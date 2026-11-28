@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mangaos.app.data.local.safeData
 import com.mangaos.app.domain.model.SessionType
 import com.mangaos.app.domain.model.UserProfile
 import com.mangaos.app.domain.repository.UserRepository
@@ -40,7 +41,7 @@ class DataStoreUserRepository(
         val verified = booleanPreferencesKey("user_verified")
     }
 
-    override val profile: StateFlow<UserProfile?> = dataStore.data
+    override val profile: StateFlow<UserProfile?> = dataStore.safeData
         .map { preferences ->
             val id = preferences[Keys.id] ?: return@map null
             UserProfile(

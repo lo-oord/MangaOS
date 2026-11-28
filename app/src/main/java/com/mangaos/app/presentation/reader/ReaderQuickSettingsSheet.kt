@@ -29,6 +29,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -162,24 +166,24 @@ fun ReaderQuickSettingsSheet(
             )
             SheetSlider(
                 title = stringResource(R.string.reader_margins),
-                value = "${settings.marginsDp}",
-                current = settings.marginsDp.toFloat(),
+                current = settings.marginsDp.toFloat().coerceIn(0f, 32f),
                 range = 0f..32f,
                 onChange = { value -> onUpdate { it.copy(marginsDp = value.toInt()) } },
+                format = { it.toInt().toString() },
             )
             SheetSlider(
                 title = stringResource(R.string.reader_spacing),
-                value = "${settings.imageSpacingDp}",
-                current = settings.imageSpacingDp.toFloat(),
+                current = settings.imageSpacingDp.toFloat().coerceIn(0f, 24f),
                 range = 0f..24f,
                 onChange = { value -> onUpdate { it.copy(imageSpacingDp = value.toInt()) } },
+                format = { it.toInt().toString() },
             )
             SheetSlider(
                 title = stringResource(R.string.reader_brightness),
-                value = Numbers.decimal(settings.brightness, 2),
-                current = settings.brightness,
+                current = settings.brightness.coerceIn(0.5f, 1.8f),
                 range = 0.5f..1.8f,
                 onChange = { value -> onUpdate { it.copy(brightness = value) } },
+                format = { Numbers.decimal(it, 2) },
             )
 
             SheetSection(title = stringResource(R.string.reader_group_controls))
@@ -207,17 +211,17 @@ fun ReaderQuickSettingsSheet(
             SheetSection(title = stringResource(R.string.reader_group_loading))
             SheetSlider(
                 title = stringResource(R.string.reader_preload_images),
-                value = settings.preloadImages.toString(),
-                current = settings.preloadImages.toFloat(),
+                current = settings.preloadImages.toFloat().coerceIn(0f, 5f),
                 range = 0f..5f,
                 onChange = { value -> onUpdate { it.copy(preloadImages = value.toInt()) } },
+                format = { it.toInt().toString() },
             )
             SheetSlider(
                 title = stringResource(R.string.reader_preload_chapters),
-                value = settings.preloadChapters.toString(),
-                current = settings.preloadChapters.toFloat(),
+                current = settings.preloadChapters.toFloat().coerceIn(0f, 3f),
                 range = 0f..3f,
                 onChange = { value -> onUpdate { it.copy(preloadChapters = value.toInt()) } },
+                format = { it.toInt().toString() },
             )
 
             Row(
@@ -282,14 +286,19 @@ private fun SheetSwitch(title: String, checked: Boolean, onChecked: (Boolean) ->
     }
 }
 
+/**
+ * Dragging updates only this row; the value is written when the finger leaves the slider, so a
+ * single gesture is a single save and the reader is not recomposed on every frame.
+ */
 @Composable
 private fun SheetSlider(
     title: String,
-    value: String,
     current: Float,
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit,
+    format: (Float) -> String,
 ) {
+    var dragging by remember(current) { mutableFloatStateOf(current) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -297,14 +306,15 @@ private fun SheetSlider(
         ) {
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(
-                value,
+                format(dragging),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         Slider(
-            value = current,
-            onValueChange = onChange,
+            value = dragging.coerceIn(range.start, range.endInclusive),
+            onValueChange = { dragging = it },
+            onValueChangeFinished = { onChange(dragging) },
             valueRange = range,
             modifier = Modifier.height(30.dp),
         )

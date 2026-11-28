@@ -1,7 +1,9 @@
 package com.mangaos.app.data.local
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -10,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mangaos.app.core.designsystem.AppTheme
 import com.mangaos.app.core.designsystem.ThemeMode
 import com.mangaos.app.core.util.LocaleManager
+import com.mangaos.app.core.util.SettingsFeedback
 import com.mangaos.app.domain.model.AppSettings
 import com.mangaos.app.domain.model.LibraryFilter
 import com.mangaos.app.domain.model.LibrarySort
@@ -17,6 +20,7 @@ import com.mangaos.app.domain.model.MangaViewMode
 import com.mangaos.app.domain.model.OnboardingState
 import com.mangaos.app.domain.model.StorageChoice
 import com.mangaos.app.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -27,6 +31,25 @@ class SettingsRepositoryImpl(
 
     private companion object {
         const val GENRE_SEPARATOR = "|"
+        const val TAG = "Settings"
+    }
+
+    /**
+     * A failed write is logged and reported, never thrown at a screen: the DataStore still
+     * holds the previous value, so the UI keeps showing the state that is actually saved.
+     */
+    private suspend fun edit(
+        message: String,
+        transform: suspend (MutablePreferences) -> Unit,
+    ) {
+        try {
+            dataStore.edit(transform)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(TAG, message, error)
+            SettingsFeedback.reportFailure()
+        }
     }
 
     private object Keys {
@@ -71,24 +94,24 @@ class SettingsRepositoryImpl(
         fun readerPosition(key: String) = intPreferencesKey("reader_position_$key")
     }
 
-    override val language: Flow<String> = dataStore.data.map { preferences ->
+    override val language: Flow<String> = dataStore.safeData.map { preferences ->
         val stored = preferences[Keys.language]
         if (LocaleManager.isSupported(stored)) stored!! else LocaleManager.DEFAULT_LANGUAGE
     }
 
-    override val theme: Flow<AppTheme> = dataStore.data.map { preferences ->
+    override val theme: Flow<AppTheme> = dataStore.safeData.map { preferences ->
         AppTheme.fromStorage(preferences[Keys.theme])
     }
 
-    override val themeMode: Flow<ThemeMode> = dataStore.data.map { preferences ->
+    override val themeMode: Flow<ThemeMode> = dataStore.safeData.map { preferences ->
         ThemeMode.fromStorage(preferences[Keys.themeMode])
     }
 
-    override val onboardingCompleted: Flow<Boolean> = dataStore.data.map { preferences ->
+    override val onboardingCompleted: Flow<Boolean> = dataStore.safeData.map { preferences ->
         preferences[Keys.onboarding] ?: false
     }
 
-    override val onboardingState: Flow<OnboardingState> = dataStore.data.map { preferences ->
+    override val onboardingState: Flow<OnboardingState> = dataStore.safeData.map { preferences ->
         OnboardingState(
             step = (preferences[Keys.onboardingStep] ?: 0).coerceAtLeast(0),
             language = if (LocaleManager.isSupported(preferences[Keys.language])) {
@@ -115,39 +138,39 @@ class SettingsRepositoryImpl(
         )
     }
 
-    override val viewMode: Flow<MangaViewMode> = dataStore.data.map { preferences ->
+    override val viewMode: Flow<MangaViewMode> = dataStore.safeData.map { preferences ->
         MangaViewMode.fromStorage(preferences[Keys.viewMode])
     }
 
-    override val latestSourceId: Flow<String?> = dataStore.data.map { preferences ->
+    override val latestSourceId: Flow<String?> = dataStore.safeData.map { preferences ->
         preferences[Keys.latestSource]?.takeIf { it.isNotBlank() }
     }
 
-    override val appSettings: Flow<AppSettings> = dataStore.data.map { it.toAppSettings() }
+    override val appSettings: Flow<AppSettings> = dataStore.safeData.map { it.toAppSettings() }
 
-    override val lastDestination: Flow<String?> = dataStore.data.map { preferences ->
+    override val lastDestination: Flow<String?> = dataStore.safeData.map { preferences ->
         preferences[Keys.lastDestination]?.takeIf { it.isNotBlank() }
     }
 
     override suspend fun setLanguage(language: String) {
         LocaleManager.cacheLanguage(context, language)
-        dataStore.edit { it[Keys.language] = language }
+        edit("Could not save the app settings") { it[Keys.language] = language }
     }
 
     override suspend fun setTheme(theme: AppTheme) {
-        dataStore.edit { it[Keys.theme] = theme.storageKey }
+        edit("Could not save the app settings") { it[Keys.theme] = theme.storageKey }
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { it[Keys.themeMode] = mode.storageKey }
+        edit("Could not save the app settings") { it[Keys.themeMode] = mode.storageKey }
     }
 
     override suspend fun setOnboardingCompleted(completed: Boolean) {
-        dataStore.edit { it[Keys.onboarding] = completed }
+        edit("Could not save the app settings") { it[Keys.onboarding] = completed }
     }
 
     override suspend fun updateOnboarding(transform: (OnboardingState) -> OnboardingState) {
-        dataStore.edit { preferences ->
+        edit("Could not save the app settings") { preferences ->
             val current = OnboardingState(
                 step = (preferences[Keys.onboardingStep] ?: 0).coerceAtLeast(0),
                 language = preferences[Keys.language] ?: LocaleManager.DEFAULT_LANGUAGE,
@@ -184,20 +207,20 @@ class SettingsRepositoryImpl(
     }
 
     override suspend fun setViewMode(viewMode: MangaViewMode) {
-        dataStore.edit {
+        edit("Could not save the app settings") {
             it[Keys.viewMode] = if (viewMode == MangaViewMode.LIST) "list" else "grid"
         }
     }
 
     override suspend fun setLatestSourceId(sourceId: String?) {
-        dataStore.edit { preferences ->
+        edit("Could not save the app settings") { preferences ->
             if (sourceId.isNullOrBlank()) preferences.remove(Keys.latestSource)
             else preferences[Keys.latestSource] = sourceId
         }
     }
 
     override suspend fun updateAppSettings(transform: (AppSettings) -> AppSettings) {
-        dataStore.edit { preferences ->
+        edit("Could not save the app settings") { preferences ->
             val next = transform(preferences.toAppSettings())
             preferences[Keys.notificationsEnabled] = next.notificationsEnabled
             preferences[Keys.newChapterNotifications] = next.newChapterNotifications
@@ -220,18 +243,18 @@ class SettingsRepositoryImpl(
     }
 
     override suspend fun setLastDestination(route: String?) {
-        dataStore.edit { preferences ->
+        edit("Could not save the app settings") { preferences ->
             if (route.isNullOrBlank()) preferences.remove(Keys.lastDestination)
             else preferences[Keys.lastDestination] = route
         }
     }
 
-    override fun readerPosition(positionKey: String): Flow<Int?> = dataStore.data.map { preferences ->
+    override fun readerPosition(positionKey: String): Flow<Int?> = dataStore.safeData.map { preferences ->
         preferences[Keys.readerPosition(positionKey)]
     }
 
     override suspend fun setReaderPosition(positionKey: String, pageIndex: Int) {
-        dataStore.edit { preferences ->
+        edit("Could not save the app settings") { preferences ->
             preferences[Keys.readerPosition(positionKey)] = pageIndex.coerceAtLeast(0)
         }
     }

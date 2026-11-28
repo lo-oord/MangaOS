@@ -2,6 +2,7 @@ package com.mangaos.app.presentation.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.util.Log
 import coil.imageLoader
 import com.mangaos.app.core.designsystem.AppTheme
 import com.mangaos.app.core.designsystem.ThemeMode
@@ -54,6 +55,10 @@ class SettingsViewModel : ViewModel() {
         MangaViewMode.GRID,
     )
 
+    private companion object {
+        const val TAG = "Settings"
+    }
+
     private val _cacheBytes = MutableStateFlow(0L)
     val cacheBytes: StateFlow<Long> = _cacheBytes.asStateFlow()
 
@@ -86,7 +91,9 @@ class SettingsViewModel : ViewModel() {
 
     fun refreshCacheSize() {
         viewModelScope.launch {
-            _cacheBytes.value = withContext(Dispatchers.IO) { directorySize(context.cacheDir) }
+            _cacheBytes.value = withContext(Dispatchers.IO) {
+                measureCache()
+            }
         }
     }
 
@@ -95,17 +102,25 @@ class SettingsViewModel : ViewModel() {
         viewModelScope.launch {
             _clearingCache.value = true
             val freed = withContext(Dispatchers.IO) {
-                val before = directorySize(context.cacheDir)
+                val before = measureCache()
                 // Close and clear Coil's cache first, then remove the remaining cache files.
-                context.imageLoader.diskCache?.clear()
-                context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                // Neither step may take the app down: a cache is disposable by definition.
+                runCatching { context.imageLoader.diskCache?.clear() }
+                    .onFailure { Log.w(TAG, "Could not clear the image cache", it) }
+                runCatching { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+                    .onFailure { Log.w(TAG, "Could not clear the cache directory", it) }
                 before
             }
-            _cacheBytes.value = withContext(Dispatchers.IO) { directorySize(context.cacheDir) }
+            _cacheBytes.value = withContext(Dispatchers.IO) { measureCache() }
             _clearingCache.value = false
             onDone(freed)
         }
     }
+
+    /** A cache directory that cannot be walked reports 0 bytes instead of failing the screen. */
+    private fun measureCache(): Long = runCatching { directorySize(context.cacheDir) }
+        .onFailure { Log.w(TAG, "Could not measure the cache", it) }
+        .getOrDefault(0L)
 
     private fun directorySize(directory: File?): Long {
         if (directory == null || !directory.exists()) return 0L

@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mangaos.app.data.local.safeData
 import com.mangaos.app.domain.model.Manga
 import com.mangaos.app.domain.model.MangaStatus
 import com.mangaos.app.domain.model.ReadingProgress
@@ -35,7 +36,7 @@ class DataStoreLibraryRepository(
         val readChapters = stringPreferencesKey("library_read_chapters")
     }
 
-    override val works: StateFlow<List<Manga>> = dataStore.data
+    override val works: StateFlow<List<Manga>> = dataStore.safeData
         .map { decodeMangas(it[Keys.items]) }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -43,16 +44,16 @@ class DataStoreLibraryRepository(
         .map { list -> list.mapTo(LinkedHashSet()) { it.key } }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    override val progress: StateFlow<Map<String, ReadingProgress>> = dataStore.data
+    override val progress: StateFlow<Map<String, ReadingProgress>> = dataStore.safeData
         .map { decodeProgress(it[Keys.progress]) }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    override val readChapters: StateFlow<Set<String>> = dataStore.data
+    override val readChapters: StateFlow<Set<String>> = dataStore.safeData
         .map { preferences -> decodeReadChapters(preferences[Keys.readChapters]) }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     override suspend fun worksSnapshot(): List<Manga> =
-        decodeMangas(dataStore.data.first()[Keys.items])
+        decodeMangas(dataStore.safeData.first()[Keys.items])
 
     override fun toggle(manga: Manga) {
         scope.launch {

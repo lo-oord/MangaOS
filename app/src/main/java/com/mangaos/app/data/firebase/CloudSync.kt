@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.mangaos.app.data.local.safeData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,7 +81,7 @@ class CloudSync(
             }
         }
         collector = scope.launch {
-            dataStore.data
+            dataStore.safeData
                 .map { preferences -> syncedValues(preferences) }
                 .distinctUntilChanged()
                 .collect { remote ->
@@ -171,7 +172,7 @@ class CloudSync(
             !key.startsWith("local_auth") &&
             !key.startsWith("install_")
 
-    private suspend fun syncedMap(): Map<String, Any?> = syncedValues(dataStore.data.first())
+    private suspend fun syncedMap(): Map<String, Any?> = syncedValues(dataStore.safeData.first())
 
     /** Preference keys are typed; the cloud document needs their names and plain values. */
     private fun syncedValues(preferences: Preferences): Map<String, Any?> =

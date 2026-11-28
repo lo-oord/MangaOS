@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.AppTheme
 import com.mangaos.app.core.designsystem.GlassBackdrop
 import com.mangaos.app.core.designsystem.MangaOsTheme
@@ -51,6 +52,7 @@ import com.mangaos.app.core.ui.components.LanguageTransition
 import com.mangaos.app.core.ui.components.LanguageTransitionOverlay
 import com.mangaos.app.core.util.LocalizedContext
 import com.mangaos.app.core.util.LocaleManager
+import com.mangaos.app.core.util.SettingsFeedback
 import com.mangaos.app.core.util.findActivity
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.AppSettings
@@ -165,6 +167,13 @@ fun MangaOsApp() {
             LocalContext provides localizedContext,
             LocalLayoutDirection provides layoutDirection,
         ) {
+            // A preference that could not be written is reported once, here, instead of taking
+            // the process down or failing silently behind a switch that looks applied.
+            LaunchedEffect(Unit) {
+                SettingsFeedback.failures.collect {
+                    snackbarHostState.showSnackbar(localizedContext.getString(R.string.settings_save_failed))
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

@@ -194,6 +194,9 @@ class ReaderViewModel : ViewModel() {
                     }
                     if (settings.value.continuousReading && !offlineOnly) prefetchNextChapters()
                 }
+            } catch (cancelled: CancellationException) {
+                // Leaving the reader cancels the load; that is not an error state.
+                throw cancelled
             } catch (error: Exception) {
                 _error.value = error.message ?: error.javaClass.simpleName
             } finally {

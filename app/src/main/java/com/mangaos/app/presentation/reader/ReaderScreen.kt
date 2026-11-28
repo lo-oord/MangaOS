@@ -237,6 +237,28 @@ fun ReaderScreen(
         }
     }
 
+    // Changing the reading mode mid-chapter changes what one list item is: a page, or a pair
+    // of pages. The visible page is translated to the matching item so the reader keeps their
+    // place instead of jumping (or being left past the end of a shorter list).
+    var previousMode by remember { mutableStateOf(mode) }
+    LaunchedEffect(mode, pages.size) {
+        val before = previousMode
+        if (before == mode) return@LaunchedEffect
+        previousMode = mode
+        if (pages.isEmpty()) return@LaunchedEffect
+        val visibleItem = listState.firstVisibleItemIndex
+        val visiblePage = if (before == ReaderMode.DOUBLE_PAGE) visibleItem * 2 else visibleItem
+        val itemCount = if (mode == ReaderMode.DOUBLE_PAGE) {
+            (pages.size + 1) / 2
+        } else {
+            pages.size
+        }
+        if (itemCount <= 0) return@LaunchedEffect
+        val target = if (mode == ReaderMode.DOUBLE_PAGE) visiblePage / 2 else visiblePage
+        listState.scrollToItem(target.coerceIn(0, itemCount - 1))
+        restored = true
+    }
+
     // Remembers the exact page and pixel offset the user is looking at, independent of the
     // list index, so it survives content being inserted or removed above it.
     LaunchedEffect(listState) {

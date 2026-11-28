@@ -208,6 +208,7 @@
     <string name="settings_performance_clear_confirm_title">مسح الذاكرة المؤقتة؟</string>
     <string name="settings_performance_clear_confirm_message">ستتم إزالة ملفات الصور والصفحات المؤقتة. مكتبتك وتنزيلاتك ستبقى كما هي.</string>
     <string name="settings_performance_freed">تم تحرير %1$s</string>
+    <string name="settings_save_failed">تعذر حفظ هذا الإعداد. القيمة السابقة ما زالت مطبقة.</string>
     <string name="settings_interaction_reduce_motion">تقليل الحركة</string>
     <string name="settings_interaction_haptics">اهتزاز عند التفاعل</string>
     <string name="settings_behavior_restore_last">استعادة آخر صفحة</string>

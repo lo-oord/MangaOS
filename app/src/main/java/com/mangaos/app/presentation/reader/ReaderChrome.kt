@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -188,6 +189,10 @@ fun ReaderBottomBar(
     val tokens = MangaTheme.tokens
     val glass = glassTokens()
     var brightnessOpen by remember { mutableStateOf(false) }
+    // The slider tracks the finger locally; the value is stored once, on release.
+    var dragBrightness by remember(settings.brightness) {
+        mutableFloatStateOf(settings.brightness.coerceIn(0.3f, 1.5f))
+    }
 
     Surface(
         modifier = modifier
@@ -322,9 +327,10 @@ fun ReaderBottomBar(
                     )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Slider(
-                            value = settings.brightness,
-                            onValueChange = { value ->
-                                onUpdateSettings { it.copy(brightness = value) }
+                            value = dragBrightness,
+                            onValueChange = { value -> dragBrightness = value },
+                            onValueChangeFinished = {
+                                onUpdateSettings { it.copy(brightness = dragBrightness) }
                             },
                             valueRange = 0.3f..1.5f,
                             modifier = Modifier

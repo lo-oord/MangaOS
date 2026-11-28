@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -103,41 +104,41 @@ fun ReaderSettingsScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {})
             )
             SliderRow(
                 title = stringResource(R.string.reader_margins),
-                value = "${s.marginsDp} dp",
-                sliderValue = s.marginsDp.toFloat(),
+                sliderValue = s.marginsDp.toFloat().coerceIn(0f, 32f),
                 range = 0f..32f,
                 onValue = { value -> viewModel.update { it.copy(marginsDp = value.toInt()) } },
+                format = { "${it.toInt()} dp" },
             )
             SliderRow(
                 title = stringResource(R.string.reader_spacing),
-                value = "${s.imageSpacingDp} dp",
-                sliderValue = s.imageSpacingDp.toFloat(),
+                sliderValue = s.imageSpacingDp.toFloat().coerceIn(0f, 24f),
                 range = 0f..24f,
                 onValue = { value -> viewModel.update { it.copy(imageSpacingDp = value.toInt()) } },
+                format = { "${it.toInt()} dp" },
             )
         }
 
         SettingsSection(title = stringResource(R.string.reader_group_image)) {
             SliderRow(
                 title = stringResource(R.string.reader_brightness),
-                value = Numbers.decimal(s.brightness, 2),
-                sliderValue = s.brightness,
+                sliderValue = s.brightness.coerceIn(0.5f, 2f),
                 range = 0.5f..2f,
                 onValue = { value -> viewModel.update { it.copy(brightness = value) } },
+                format = { Numbers.decimal(it, 2) },
             )
             SliderRow(
                 title = stringResource(R.string.reader_contrast),
-                value = Numbers.decimal(s.contrast, 2),
-                sliderValue = s.contrast,
+                sliderValue = s.contrast.coerceIn(0.5f, 2f),
                 range = 0.5f..2f,
                 onValue = { value -> viewModel.update { it.copy(contrast = value) } },
+                format = { Numbers.decimal(it, 2) },
             )
             SliderRow(
                 title = stringResource(R.string.reader_saturation),
-                value = Numbers.decimal(s.saturation, 2),
-                sliderValue = s.saturation,
+                sliderValue = s.saturation.coerceIn(0f, 2f),
                 range = 0f..2f,
                 onValue = { value -> viewModel.update { it.copy(saturation = value) } },
+                format = { Numbers.decimal(it, 2) },
             )
             SettingsSwitchRow(
                 icon = Icons.Outlined.Contrast,
@@ -164,31 +165,31 @@ fun ReaderSettingsScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {})
             )
             SliderRow(
                 title = stringResource(R.string.reader_auto_scroll_speed),
-                value = Numbers.decimal(s.autoScrollSpeed) + "x",
-                sliderValue = s.autoScrollSpeed,
+                sliderValue = s.autoScrollSpeed.coerceIn(0.5f, 3f),
                 range = 0.5f..3f,
                 onValue = { value -> viewModel.update { it.copy(autoScrollSpeed = value) } },
+                format = { Numbers.decimal(it) + "x" },
             )
         }
 
         SettingsSection(title = stringResource(R.string.reader_group_loading)) {
             SliderRow(
                 title = stringResource(R.string.reader_preload_images),
-                value = s.preloadImages.toString(),
-                sliderValue = s.preloadImages.toFloat(),
+                sliderValue = s.preloadImages.toFloat().coerceIn(1f, 5f),
                 range = 1f..5f,
                 onValue = { value ->
                     viewModel.update { it.copy(preloadImages = value.toInt().coerceIn(1, 5)) }
                 },
+                format = { it.toInt().toString() },
             )
             SliderRow(
                 title = stringResource(R.string.reader_preload_chapters),
-                value = s.preloadChapters.toString(),
-                sliderValue = s.preloadChapters.toFloat(),
+                sliderValue = s.preloadChapters.toFloat().coerceIn(0f, 3f),
                 range = 0f..3f,
                 onValue = { value ->
                     viewModel.update { it.copy(preloadChapters = value.toInt().coerceIn(0, 3)) }
                 },
+                format = { it.toInt().toString() },
             )
         }
 
@@ -308,14 +309,20 @@ fun ReaderSettingsScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {})
     }
 }
 
+/**
+ * The thumb follows the finger locally; the preference is written once, when the slider is
+ * released. Writing on every frame would rewrite the whole preferences file dozens of times
+ * per drag and recompose the reader behind the sheet for no benefit.
+ */
 @Composable
 private fun SliderRow(
     title: String,
-    value: String,
     sliderValue: Float,
     range: ClosedFloatingPointRange<Float>,
     onValue: (Float) -> Unit,
+    format: (Float) -> String,
 ) {
+    var dragging by remember(sliderValue) { mutableFloatStateOf(sliderValue) }
     Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -327,12 +334,17 @@ private fun SliderRow(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = value,
+                text = format(dragging),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Slider(value = sliderValue, onValueChange = onValue, valueRange = range)
+        Slider(
+            value = dragging.coerceIn(range.start, range.endInclusive),
+            onValueChange = { dragging = it },
+            onValueChangeFinished = { onValue(dragging) },
+            valueRange = range,
+        )
     }
 }
 
