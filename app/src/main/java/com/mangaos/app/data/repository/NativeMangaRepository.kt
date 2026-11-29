@@ -10,6 +10,8 @@ import com.mangaos.app.domain.repository.SourceUnavailableException
 import com.mangaos.app.sources.core.MangaSource
 import com.mangaos.app.sources.core.SourceCapability
 import com.mangaos.app.sources.core.SourceChapter
+import com.mangaos.app.sources.core.SourceFilterOptions
+import com.mangaos.app.sources.core.SourceFilters
 import com.mangaos.app.sources.core.SourceException
 import com.mangaos.app.sources.core.SourceManga
 import java.io.IOException
@@ -58,6 +60,34 @@ class NativeMangaRepository(
         requireCapability(sourceId, SourceCapability.SEARCH) { source ->
             source.search(query, page)
         }
+
+    override suspend fun searchWith(
+        sourceId: String,
+        query: String,
+        page: Int,
+        filters: SourceFilters,
+    ): List<Manga> = requireCapability(sourceId, SourceCapability.SEARCH) { source ->
+        source.search(query, page, filters)
+    }
+
+    override suspend fun searchAllWith(query: String, page: Int, filters: SourceFilters): List<Manga> =
+        aggregate { source ->
+            if (SourceCapability.SEARCH !in source.capabilities) {
+                emptyList()
+            } else {
+                source.search(query, page, filters)
+            }
+        }
+
+    /** Only one source is active at a time, so its own options are the app's options. */
+    override suspend fun searchFilterOptions(): SourceFilterOptions {
+        val sourceId = sources.enabledSources.value.firstOrNull()?.id ?: return SourceFilterOptions()
+        return runCatching {
+            withTimeout(SOURCE_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { sources.source(sourceId)?.filterOptions() }
+            }
+        }.getOrNull() ?: SourceFilterOptions()
+    }
 
     private suspend fun requireCapability(
         sourceId: String,

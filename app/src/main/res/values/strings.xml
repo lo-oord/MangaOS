@@ -600,4 +600,12 @@
     <string name="detail_open_source_page">Open source page</string>
     <string name="detail_link_copied">Link copied</string>
     <string name="detail_link_unavailable">This work has no source address</string>
+    <string name="search_filter_sort">Sort</string>
+    <string name="search_filter_status">Status</string>
+    <string name="search_filter_genre">Genre</string>
+    <string name="search_filter_all">All</string>
+    <string name="search_sort_views">Most viewed</string>
+    <string name="search_sort_latest">Recently updated</string>
+    <string name="search_sort_rating">Highest rated</string>
+    <string name="search_sort_added">Recently added</string>
 </resources>

@@ -15,6 +15,8 @@ import com.mangaos.app.domain.model.SourceFailure
 import com.mangaos.app.domain.model.SourceInfo
 import com.mangaos.app.domain.model.StoredWork
 import com.mangaos.app.domain.model.UserProfile
+import com.mangaos.app.sources.core.SourceFilterOptions
+import com.mangaos.app.sources.core.SourceFilters
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -24,11 +26,29 @@ interface MangaRepository {
     suspend fun popular(sourceId: String, page: Int = 1): List<Manga>
     suspend fun search(sourceId: String, query: String, page: Int = 1): List<Manga>
 
+    /** Search narrowed by the source's own filters; a source without filters ignores them. */
+    suspend fun searchWith(
+        sourceId: String,
+        query: String,
+        page: Int = 1,
+        filters: SourceFilters = SourceFilters(),
+    ): List<Manga> = search(sourceId, query, page)
+
     /** Aggregated across every enabled source, used by the "Manga" tab. */
     suspend fun catalogue(): List<Manga>
 
     /** Aggregated search across every enabled source. */
     suspend fun searchAll(query: String, page: Int = 1): List<Manga>
+
+    /** Aggregated search narrowed by [filters]. */
+    suspend fun searchAllWith(
+        query: String,
+        page: Int = 1,
+        filters: SourceFilters = SourceFilters(),
+    ): List<Manga> = searchAll(query, page)
+
+    /** What the active source can narrow by, for the search filter row. */
+    suspend fun searchFilterOptions(): SourceFilterOptions = SourceFilterOptions()
 
     suspend fun byId(sourceId: String, mangaId: String): Manga?
     suspend fun chapters(sourceId: String, mangaId: String): List<Chapter>

@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.mangaos.app.core.ui.UiState
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.Manga
+import com.mangaos.app.sources.core.SourceFilterOptions
+import com.mangaos.app.sources.core.SourceFilters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,6 +35,13 @@ class MangaListViewModel : ViewModel() {
     var query by mutableStateOf("")
         private set
 
+    private val _filters = MutableStateFlow(SourceFilters())
+    val filters: StateFlow<SourceFilters> = _filters.asStateFlow()
+
+    /** What the active source can narrow by, so the filter row only offers real choices. */
+    private val _filterOptions = MutableStateFlow(SourceFilterOptions())
+    val filterOptions: StateFlow<SourceFilterOptions> = _filterOptions.asStateFlow()
+
     private var loadJob: Job? = null
 
     init {
@@ -41,6 +50,7 @@ class MangaListViewModel : ViewModel() {
         } else {
             load()
         }
+        loadFilterOptions()
         viewModelScope.launch {
             // Re-run only when the set of usable sources actually changes. The initial value is
             // dropped because it was handled above.
@@ -49,6 +59,7 @@ class MangaListViewModel : ViewModel() {
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { ids ->
+                    loadFilterOptions()
                     if (ids.isEmpty()) {
                         loadJob?.cancel()
                         _state.value = UiState.Empty
@@ -73,7 +84,7 @@ class MangaListViewModel : ViewModel() {
             delay(SEARCH_DEBOUNCE_MS)
             _state.value = UiState.Loading
             try {
-                val list = sanitize(repository.searchAll(trimmed))
+                val list = sanitize(repository.searchAllWith(trimmed, 1, _filters.value))
                 if (query.trim() == trimmed) {
                     _state.value = if (list.isEmpty()) UiState.Empty else UiState.Content(list)
                 }
@@ -85,6 +96,27 @@ class MangaListViewModel : ViewModel() {
             } catch (_: Throwable) {
                 if (query.trim() == trimmed) _state.value = UiState.Error()
             }
+        }
+    }
+
+    fun onSortChange(sort: String?) = applyFilters(_filters.value.copy(sort = sort))
+
+    fun onStatusChange(status: String?) = applyFilters(_filters.value.copy(status = status))
+
+    fun onTagChange(tag: String?) =
+        applyFilters(_filters.value.copy(tags = listOfNotNull(tag)))
+
+    /** A filter change re-runs the current search; browsing without a query is unaffected. */
+    private fun applyFilters(next: SourceFilters) {
+        if (next == _filters.value) return
+        _filters.value = next
+        if (query.isNotBlank()) onQueryChange(query)
+    }
+
+    private fun loadFilterOptions() {
+        viewModelScope.launch {
+            _filterOptions.value = runCatching { repository.searchFilterOptions() }
+                .getOrDefault(SourceFilterOptions())
         }
     }
 

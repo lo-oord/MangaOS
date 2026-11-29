@@ -33,6 +33,25 @@ data class SourceChapter(
 
 data class SourcePage(val url: String)
 
+/**
+ * What a browse request can narrow by. Every field is optional; a source that cannot narrow by
+ * one ignores it, and an empty value means "no narrowing", never "no results".
+ */
+data class SourceFilters(
+    val sort: String? = null,
+    val status: String? = null,
+    val tags: List<String> = emptyList(),
+) {
+    val isEmpty: Boolean get() = sort == null && status == null && tags.isEmpty()
+}
+
+/** What the active source can really narrow by, so the UI only offers choices it can honour. */
+data class SourceFilterOptions(
+    val tags: List<String> = emptyList(),
+) {
+    val isEmpty: Boolean get() = tags.isEmpty()
+}
+
 /** Which browse operations a source really implements. Never claim one it cannot do. */
 enum class SourceCapability { LATEST, POPULAR, SEARCH }
 
@@ -56,6 +75,16 @@ interface MangaSource {
     suspend fun latest(page: Int): List<SourceManga>
 
     suspend fun search(query: String, page: Int): List<SourceManga>
+
+    /**
+     * Search narrowed by [filters]. Sources that cannot narrow keep the plain search, so callers
+     * never need to know which ones can.
+     */
+    suspend fun search(query: String, page: Int, filters: SourceFilters): List<SourceManga> =
+        search(query, page)
+
+    /** The narrowing this source supports; empty when it supports none. */
+    suspend fun filterOptions(): SourceFilterOptions = SourceFilterOptions()
 
     suspend fun details(mangaId: String): SourceManga?
 

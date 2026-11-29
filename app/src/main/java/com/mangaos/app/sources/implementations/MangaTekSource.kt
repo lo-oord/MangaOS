@@ -6,6 +6,8 @@ import com.mangaos.app.sources.core.MangaSource
 import com.mangaos.app.sources.core.SourceCapability
 import com.mangaos.app.sources.core.SourceChapter
 import com.mangaos.app.sources.core.SourceException
+import com.mangaos.app.sources.core.SourceFilterOptions
+import com.mangaos.app.sources.core.SourceFilters
 import com.mangaos.app.sources.core.SourceManga
 import com.mangaos.app.sources.core.SourcePage
 import com.mangaos.app.sources.implementations.mangatek.MangaTekCrypto
@@ -76,19 +78,54 @@ class MangaTekSource : MangaSource {
     @Volatile
     private var cachedSeries: Triple<String, Long, Document>? = null
 
+    /** The site's genre list, kept for the session; it changes far too slowly to re-fetch. */
+    @Volatile
+    private var cachedTags: Pair<Long, List<String>>? = null
+
     override suspend fun popular(page: Int): List<SourceManga> =
         listing("$baseUrl/manga-list?sort=views&page=$page")
 
     override suspend fun latest(page: Int): List<SourceManga> =
         listing("$baseUrl/manga-list?page=$page")
 
-    override suspend fun search(query: String, page: Int): List<SourceManga> {
-        if (query.isBlank()) return emptyList()
-        val url = "$baseUrl/manga-list".toHttpUrl().newBuilder()
-            .addQueryParameter("search", query.trim())
-            .addQueryParameter("page", page.toString())
-            .build()
-        return listing(url.toString())
+    override suspend fun search(query: String, page: Int): List<SourceManga> =
+        search(query, page, SourceFilters())
+
+    /**
+     * The listing narrows by the same query parameters the site's own filters use: `sort`,
+     * `status` and one `tags` per genre. An empty value is left out, because the site reads a
+     * blank value as a filter on nothing.
+     */
+    override suspend fun search(
+        query: String,
+        page: Int,
+        filters: SourceFilters,
+    ): List<SourceManga> {
+        if (query.isBlank() && filters.isEmpty) return emptyList()
+        val builder = "$baseUrl/manga-list".toHttpUrl().newBuilder()
+        if (query.isNotBlank()) builder.addQueryParameter("search", query.trim())
+        filters.sort?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("sort", it) }
+        filters.status?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("status", it) }
+        filters.tags.forEach { tag -> builder.addQueryParameter("tags", tag) }
+        builder.addQueryParameter("page", page.toString())
+        return listing(builder.build().toString())
+    }
+
+    /** The genre list comes from the site's own tags endpoint, not from a local copy. */
+    override suspend fun filterOptions(): SourceFilterOptions {
+        val now = System.currentTimeMillis()
+        cachedTags?.let { (cachedAt, tags) -> if (now - cachedAt < TAGS_CACHE_MS) return SourceFilterOptions(tags) }
+        val payload = runCatching { http.text("$API_BASE/api/tags?limit=500") }.getOrNull()
+            ?: return SourceFilterOptions()
+        val data = runCatching { http.parseJson(payload, "$API_BASE/api/tags").obj()?.get("data") as? JsonArray }
+            .getOrNull() ?: return SourceFilterOptions()
+        val tags = data.mapNotNull { element ->
+            val tag = element.obj() ?: return@mapNotNull null
+            val count = tag.int("counter") ?: 0
+            tag.string("name")?.takeIf { count > 0 }
+        }.distinct().sorted()
+        cachedTags = now to tags
+        return SourceFilterOptions(tags)
     }
 
     private suspend fun listing(url: String): List<SourceManga> {
@@ -416,6 +453,7 @@ class MangaTekSource : MangaSource {
         const val PAGES_API = "$API_BASE/api/reader/pages"
         const val UNLOCK_API = "$API_BASE/api/reader/unlock"
         const val SERIES_CACHE_MS = 15_000L
+        const val TAGS_CACHE_MS = 3_600_000L
 
         val CHAPTER_PATTERN = Regex(
             """(?:الفصل|فصل|Chapter|chapter|CH\.?|ch\.?)\s*#?\s*(\d+(?:\.\d+)?)""",

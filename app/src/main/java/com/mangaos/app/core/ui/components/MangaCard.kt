@@ -130,16 +130,16 @@ object MangaCardMetrics {
     /** A list row has more width, so a long name still gets two lines before it ellipsises. */
     const val ListTitleLines = 2
 
-    val corner = 16.dp
-    val innerCorner = 12.dp
-    val contentPadding = 10.dp
+    val corner = 14.dp
+    val innerCorner = 10.dp
+    val contentPadding = 8.dp
     val hairline = 1.dp
 
-    val titleMetaGap = 4.dp
-    val metaFooterGap = 6.dp
+    val titleMetaGap = 3.dp
+    val metaFooterGap = 5.dp
     val listGap = 10.dp
     val listPadding = 8.dp
-    val listCoverWidth = 78.dp
+    val listCoverWidth = 72.dp
 
     val badgeHeight = 20.dp
     val badgeHorizontalPadding = 7.dp
@@ -154,9 +154,9 @@ object MangaCardMetrics {
     val genreHeight = 20.dp
     val genreHorizontalPadding = 8.dp
 
-    val gridMinWidth = 142.dp
-    val gridGap = 8.dp
-    val gridVerticalGap = 8.dp
+    val gridMinWidth = 130.dp
+    val gridGap = 6.dp
+    val gridVerticalGap = 6.dp
     val pressScale = 0.98f
 
     /** Three cards per row in landscape; portrait stays adaptive to the screen width. */
