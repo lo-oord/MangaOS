@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -177,68 +180,77 @@ fun ShimmerBlock(
 
 @Composable
 fun MangaGridSkeleton(modifier: Modifier = Modifier) {
-    // Mirrors the real grid: the same column count (including the landscape rule), the same cover
-    // proportion and the same body spacing, so the feed does not jump when the first page arrives.
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val columns = if (landscape) MangaCardMetrics.LandscapeColumns else 2
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+    // The real grid itself, with the real columns and spacing, so the feed cannot jump when the
+    // first page arrives.
+    LazyVerticalGrid(
+        columns = mangaGridColumns(),
+        state = rememberLazyGridState(),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Spacing.screen,
+            end = Spacing.screen,
+            top = Spacing.xs,
+            bottom = Spacing.xl,
+        ),
         verticalArrangement = Arrangement.spacedBy(MangaCardMetrics.gridVerticalGap),
+        horizontalArrangement = Arrangement.spacedBy(MangaCardMetrics.gridGap),
+        userScrollEnabled = false,
     ) {
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(MangaCardMetrics.gridGap)) {
-                repeat(columns) {
-                    Column(
+        items(SKELETON_CARDS) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MangaCardMetrics.corner))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                ShimmerBlock(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(MangaCardMetrics.CoverAspect),
+                    shape = RoundedCornerShape(
+                        topStart = MangaCardMetrics.corner,
+                        topEnd = MangaCardMetrics.corner,
+                        bottomStart = MangaCardMetrics.innerCorner,
+                        bottomEnd = MangaCardMetrics.innerCorner,
+                    ),
+                )
+                Column(modifier = Modifier.padding(MangaCardMetrics.contentPadding)) {
+                    ShimmerBlock(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(MangaCardMetrics.corner))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(MangaCardMetrics.contentPadding),
-                    ) {
+                            .fillMaxWidth(0.9f)
+                            .height(12.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    Spacer(Modifier.height(MangaCardMetrics.titleMetaGap))
+                    ShimmerBlock(
+                        modifier = Modifier
+                            .fillMaxWidth(0.6f)
+                            .height(12.dp),
+                        shape = RoundedCornerShape(4.dp),
+                    )
+                    Spacer(Modifier.height(MangaCardMetrics.metaFooterGap))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         ShimmerBlock(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(MangaCardMetrics.CoverAspect),
-                            shape = RoundedCornerShape(MangaCardMetrics.innerCorner),
+                                .width(54.dp)
+                                .height(MangaCardMetrics.genreHeight),
+                            shape = RoundedCornerShape(50),
                         )
-                        Spacer(Modifier.height(MangaCardMetrics.titleMetaGap + 6.dp))
+                        Spacer(Modifier.weight(1f))
                         ShimmerBlock(
                             modifier = Modifier
-                                .fillMaxWidth(0.9f)
+                                .width(28.dp)
                                 .height(12.dp),
                             shape = RoundedCornerShape(4.dp),
                         )
-                        Spacer(Modifier.height(Spacing.xs))
-                        ShimmerBlock(
-                            modifier = Modifier
-                                .fillMaxWidth(0.6f)
-                                .height(12.dp),
-                            shape = RoundedCornerShape(4.dp),
-                        )
-                        Spacer(Modifier.height(MangaCardMetrics.metaFooterGap))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ShimmerBlock(
-                                modifier = Modifier
-                                    .width(38.dp)
-                                    .height(12.dp),
-                                shape = RoundedCornerShape(4.dp),
-                            )
-                            Spacer(Modifier.weight(1f))
-                            ShimmerBlock(
-                                modifier = Modifier
-                                    .width(54.dp)
-                                    .height(MangaCardMetrics.genreHeight),
-                                shape = RoundedCornerShape(50),
-                            )
-                        }
                     }
                 }
             }
         }
     }
 }
+
+private const val SKELETON_CARDS = 12
 
 @Composable
 fun MangaListSkeleton(modifier: Modifier = Modifier) {

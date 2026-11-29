@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.mangaos.app.MainActivity
 import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.BrandColors
+import com.mangaos.app.core.util.LocaleManager
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.domain.model.Chapter
 import com.mangaos.app.domain.model.Manga
@@ -31,17 +32,22 @@ class NewChapterNotifications(private val context: Context) {
     ) {
         if (!settings.notificationsEnabled || !settings.newChapterNotifications) return
         if (chapters.isEmpty()) return
-        NotificationChannels.ensure(context, settings.notificationSound, settings.notificationVibration)
+        // A worker does not run inside an Activity, so its plain context would resolve the device
+        // language instead of the language chosen in Settings. Everything posted from here — the
+        // channel names, the title's sub-text and the chapter lines — is read through the
+        // app-language context, so the alert is Arabic for an Arabic app, not English.
+        val strings = LocaleManager.applyTo(context)
+        NotificationChannels.ensure(strings, settings.notificationSound, settings.notificationVibration)
 
         val style = NotificationCompat.InboxStyle()
         chapters.take(MAX_LINES).forEach { chapter ->
             style.addLine(
-                context.appString(R.string.notif_new_chapter_line, chapter.number),
+                strings.appString(R.string.notif_new_chapter_line, chapter.number),
             )
         }
         if (chapters.size > MAX_LINES) {
             style.setSummaryText(
-                context.appString(R.string.notif_new_chapter_more, chapters.size - MAX_LINES),
+                strings.appString(R.string.notif_new_chapter_more, chapters.size - MAX_LINES),
             )
         }
 
@@ -49,9 +55,9 @@ class NewChapterNotifications(private val context: Context) {
             .setSmallIcon(R.mipmap.ic_stat_mangaos)
             .setColor(BrandColors.Primary.toArgb())
             .setContentTitle(manga.title)
-            .setSubText(context.appString(R.string.notif_new_chapter_available))
+            .setSubText(strings.appString(R.string.notif_new_chapter_available))
             .setContentText(
-                context.appString(R.string.notif_new_chapter_line, chapters.first().number),
+                strings.appString(R.string.notif_new_chapter_line, chapters.first().number),
             )
             .setStyle(style)
             .setAutoCancel(true)
@@ -62,7 +68,9 @@ class NewChapterNotifications(private val context: Context) {
 
         // A real cover when one could be cached, the app mark otherwise: the notification never
         // arrives with an empty icon slot, and the fallback is a bitmap, never a blank space.
-        (thumbnail(thumbnailPath) ?: fallbackIcon())?.let { builder.setLargeIcon(it) }
+        // The bitmap is sampled down to a thumbnail, never decoded at full cover size.
+        val cover = thumbnail(thumbnailPath) ?: fallbackIcon()
+        if (cover != null) builder.setLargeIcon(cover)
 
         runCatching {
             val manager = NotificationManagerCompat.from(context)
@@ -70,17 +78,23 @@ class NewChapterNotifications(private val context: Context) {
                 NotificationIntents.chapterNotificationId(manga.key),
                 builder.build(),
             )
+            // On Android 12+ a grouped alert is shown as its summary, so the summary carries the
+            // same small cover; otherwise the shade shows the grouped entry with no artwork at
+            // all, which read as "the cover never appears".
+            val summary = NotificationCompat.Builder(strings, NotificationIntents.CHANNEL_NEW_CHAPTERS)
+                .setSmallIcon(R.mipmap.ic_stat_mangaos)
+                .setColor(BrandColors.Primary.toArgb())
+                .setContentTitle(manga.title)
+                .setSubText(strings.appString(R.string.notif_new_chapter_available))
+                .setContentText(strings.appString(R.string.notif_new_chapter_group_text))
+                .setGroup(NotificationIntents.GROUP_NEW_CHAPTERS)
+                .setGroupSummary(true)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+            if (cover != null) summary.setLargeIcon(cover)
             manager.notify(
                 NotificationIntents.SUMMARY_NOTIFICATION_ID,
-                NotificationCompat.Builder(context, NotificationIntents.CHANNEL_NEW_CHAPTERS)
-                    .setSmallIcon(R.mipmap.ic_stat_mangaos)
-                    .setColor(BrandColors.Primary.toArgb())
-                    .setContentTitle(context.appString(R.string.notif_new_chapter_available))
-                    .setContentText(context.appString(R.string.notif_new_chapter_group_text))
-                    .setGroup(NotificationIntents.GROUP_NEW_CHAPTERS)
-                    .setGroupSummary(true)
-                    .setAutoCancel(true)
-                    .build(),
+                summary.build(),
             )
         }
     }

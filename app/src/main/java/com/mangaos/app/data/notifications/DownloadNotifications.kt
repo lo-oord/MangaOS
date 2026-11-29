@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mangaos.app.MainActivity
 import com.mangaos.app.R
+import com.mangaos.app.core.util.LocaleManager
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.domain.model.Download
 import com.mangaos.app.domain.model.DownloadChapterState
@@ -24,6 +25,10 @@ import kotlin.math.roundToInt
  * removes the thumbnail and never blocks the download.
  */
 class DownloadNotifications(private val context: Context) {
+
+    // Notifications are posted from workers, whose plain context resolves the device language;
+    // this one follows the language chosen in Settings.
+    private val strings: Context get() = LocaleManager.applyTo(context)
 
     private val coverCache = object : android.util.LruCache<String, Bitmap>(6) {
         override fun sizeOf(key: String, value: Bitmap): Int = 1
@@ -110,36 +115,36 @@ class DownloadNotifications(private val context: Context) {
             DownloadState.QUEUED, DownloadState.DOWNLOADING -> {
                 builder.addAction(
                     R.mipmap.ic_stat_mangaos,
-                    context.appString(R.string.notif_action_pause),
+                    strings.appString(R.string.notif_action_pause),
                     action(task.id, NotificationIntents.ACTION_PAUSE, 1),
                 )
                 builder.addAction(
                     R.mipmap.ic_stat_mangaos,
-                    context.appString(R.string.notif_action_cancel),
+                    strings.appString(R.string.notif_action_cancel),
                     action(task.id, NotificationIntents.ACTION_CANCEL, 2),
                 )
             }
             DownloadState.PAUSED -> {
                 builder.addAction(
                     R.mipmap.ic_stat_mangaos,
-                    context.appString(R.string.notif_action_resume),
+                    strings.appString(R.string.notif_action_resume),
                     action(task.id, NotificationIntents.ACTION_RESUME, 3),
                 )
                 builder.addAction(
                     R.mipmap.ic_stat_mangaos,
-                    context.appString(R.string.notif_action_cancel),
+                    strings.appString(R.string.notif_action_cancel),
                     action(task.id, NotificationIntents.ACTION_CANCEL, 4),
                 )
             }
             DownloadState.FAILED, DownloadState.PARTIAL -> {
                 builder.addAction(
                     R.mipmap.ic_stat_mangaos,
-                    context.appString(R.string.notif_action_retry),
+                    strings.appString(R.string.notif_action_retry),
                     action(task.id, NotificationIntents.ACTION_RETRY, 5),
                 )
                 builder.addAction(
                     R.mipmap.ic_stat_mangaos,
-                    context.appString(R.string.notif_action_cancel),
+                    strings.appString(R.string.notif_action_cancel),
                     action(task.id, NotificationIntents.ACTION_CANCEL, 6),
                 )
             }
@@ -173,36 +178,36 @@ class DownloadNotifications(private val context: Context) {
     }
 
     private fun contentText(task: Download): String {
-        val stateLabel = context.appString(stateLabel(task.state))
+        val stateLabel = strings.appString(stateLabel(task.state))
         val percent = (task.progress * 100f).roundToInt().coerceIn(0, 100)
         return when {
             task.totalChapters <= 1 -> {
                 val chapter = task.chapters.firstOrNull()?.number.orEmpty()
                 when (task.state) {
-                    DownloadState.DOWNLOADING -> context.appString(
+                    DownloadState.DOWNLOADING -> strings.appString(
                         R.string.notif_download_progress_single,
                         chapter,
                         percent,
                     )
-                    DownloadState.COMPLETED -> context.appString(
+                    DownloadState.COMPLETED -> strings.appString(
                         R.string.notif_download_completed_single,
                         chapter,
                     )
-                    else -> context.appString(R.string.notif_download_chapter_state, chapter, stateLabel)
+                    else -> strings.appString(R.string.notif_download_chapter_state, chapter, stateLabel)
                 }
             }
             else -> when (task.state) {
-                DownloadState.DOWNLOADING, DownloadState.PAUSED -> context.appString(
+                DownloadState.DOWNLOADING, DownloadState.PAUSED -> strings.appString(
                     R.string.notif_download_progress_multi,
                     task.completedChapters,
                     task.totalChapters,
                     percent,
                 )
-                DownloadState.COMPLETED -> context.appString(
+                DownloadState.COMPLETED -> strings.appString(
                     R.string.notif_download_completed_multi,
                     task.totalChapters,
                 )
-                else -> context.appString(
+                else -> strings.appString(
                     R.string.notif_download_task_state,
                     task.completedChapters,
                     task.totalChapters,
@@ -216,11 +221,11 @@ class DownloadNotifications(private val context: Context) {
     private fun subText(task: Download): String? {
         if (task.totalChapters != 1) return null
         val chapter = task.chapters.firstOrNull() ?: return null
-        val chapterLabel = context.appString(R.string.chapter_number, chapter.number)
+        val chapterLabel = strings.appString(R.string.chapter_number, chapter.number)
         val pages = if (
             chapter.state == DownloadChapterState.DOWNLOADING && chapter.pageCount > 0
         ) {
-            context.appString(
+            strings.appString(
                 R.string.notif_pages_progress,
                 chapter.downloadedPages,
                 chapter.pageCount,

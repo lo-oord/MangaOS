@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.mangaos.app.R
+import com.mangaos.app.core.util.LocaleManager
 import com.mangaos.app.data.repository.ChapterWatchStore
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.AppNotification
@@ -132,7 +133,9 @@ class NewChapterCheckWorker(
                         AppNotification(
                             id = UUID.randomUUID().toString(),
                             title = manga.title,
-                            message = applicationContext.getString(
+                            // The in-app record follows the app language too; a worker's plain
+                            // context would read the device language instead.
+                            message = LocaleManager.applyTo(applicationContext).getString(
                                 R.string.notif_new_chapter_line,
                                 chapter.number,
                             ),

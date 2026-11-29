@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import com.mangaos.app.R
+import com.mangaos.app.core.util.LocaleManager
 
 /**
  * Two channels with different purposes: download progress is quiet and updated in place,
@@ -14,8 +15,11 @@ import com.mangaos.app.R
  */
 object NotificationChannels {
 
-    fun ensure(context: Context, sound: Boolean, vibration: Boolean) {
+    fun ensure(base: Context, sound: Boolean, vibration: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        // Channel names are user-visible and live in the system settings, so they follow the
+        // app language rather than the device language of whatever process posts the alert.
+        val context = LocaleManager.applyTo(base)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
         val downloads = NotificationChannel(
