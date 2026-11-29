@@ -30,15 +30,17 @@ import com.mangaos.app.core.designsystem.glassPanelFill
 
 @Composable
 fun SettingsSection(
-    title: String,
+    title: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(
-            title = title,
-            modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs),
-        )
+        if (title != null) {
+            SectionHeader(
+                title = title,
+                modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs),
+            )
+        }
         // One glass pane per group: the rows sit on the page wash instead of on an opaque slab.
         Surface(
             shape = MangaShapes.large,
@@ -57,6 +59,7 @@ fun SettingsRow(
     title: String,
     modifier: Modifier = Modifier,
     value: String? = null,
+    subtitle: String? = null,
     enabled: Boolean = true,
     showDivider: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -77,14 +80,24 @@ fun SettingsRow(
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(Spacing.md))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (value != null) {
                 Text(
                     text = value,
@@ -114,15 +127,19 @@ fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = false,
+    enabled: Boolean = true,
+    subtitle: String? = null,
 ) {
     SettingsRow(
         icon = icon,
         title = title,
+        subtitle = subtitle,
         modifier = modifier,
+        enabled = enabled,
         showDivider = showDivider,
-        onClick = { onCheckedChange(!checked) },
+        onClick = { if (enabled) onCheckedChange(!checked) },
         trailing = {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         },
     )
 }

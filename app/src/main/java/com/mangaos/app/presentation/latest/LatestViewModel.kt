@@ -109,6 +109,8 @@ class LatestViewModel : ViewModel() {
     private var enrichJob: Job? = null
     private var nextPage = 2
     private var feedSources: List<SourceInfo> = emptyList()
+    /** When the feed on screen was last published, used by "refresh on open". */
+    private var loadedAt: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -146,6 +148,19 @@ class LatestViewModel : ViewModel() {
     /** Null returns to the merged feed of every enabled source. */
     fun selectSource(sourceId: String?) {
         viewModelScope.launch { settings.setLatestSourceId(sourceId) }
+    }
+
+    /**
+     * "Refresh on open": a feed that is already on screen is reloaded only once it has gone
+     * stale. Returning from a work's details therefore keeps the list and its scroll position,
+     * and the very first open is never fetched twice.
+     */
+    fun refreshIfStale(maxAgeMs: Long = REFRESH_AFTER_MS) {
+        if (query.isNotBlank()) return
+        if (_state.value !is LatestUiState.Content) return
+        if (loadJob?.isActive == true) return
+        if (System.currentTimeMillis() - loadedAt < maxAgeMs) return
+        load(selectedSourceId.value, sourcesRepository.enabledSources.value)
     }
 
     fun retry() {
@@ -300,6 +315,7 @@ class LatestViewModel : ViewModel() {
         failures: List<String>,
         endReached: Boolean = false,
     ) {
+        loadedAt = System.currentTimeMillis()
         _state.value = LatestUiState.Content(
             // The feed is newest first on its very first paint, not only after an enrichment
             // pass: undated works are never treated as the newest (they keep their source order).
@@ -497,6 +513,9 @@ class LatestViewModel : ViewModel() {
 
         /** How many undated works one refresh may resolve, to stay light on the sources. */
         const val MAX_ENRICH = 60
+
+        /** A feed older than this is reloaded when the screen is opened again. */
+        const val REFRESH_AFTER_MS = 10 * 60_000L
 
         /** Cards resolved side by side; enough to be quick without hammering one source. */
         const val RESOLVE_CONCURRENCY = 6

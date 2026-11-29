@@ -46,8 +46,10 @@ import com.mangaos.app.core.designsystem.MangaOsTheme
 import com.mangaos.app.core.designsystem.ThemeMode
 import com.mangaos.app.core.designsystem.ThemeReveal
 import com.mangaos.app.core.designsystem.colorSchemeFor
+import com.mangaos.app.core.ui.Haptics
 import com.mangaos.app.core.ui.LocalReduceMotion
 import com.mangaos.app.core.ui.LocalSnackbarHostState
+import com.mangaos.app.core.ui.LocalTouchEffects
 import com.mangaos.app.core.ui.components.LanguageTransition
 import com.mangaos.app.core.ui.components.LanguageTransitionOverlay
 import com.mangaos.app.core.util.LocalizedContext
@@ -161,9 +163,16 @@ fun MangaOsApp() {
 
     MangaOsTheme(theme = applied.theme, dark = applied.dark, amoled = applied.amoled) {
         val snackbarHostState = remember { SnackbarHostState() }
+        // The interaction preferences are pushed to the controls instead of each control
+        // reading storage: one value, one source, no per-screen plumbing.
+        LaunchedEffect(appSettings.hapticFeedback) {
+            Haptics.enabled = appSettings.hapticFeedback
+        }
+
         CompositionLocalProvider(
             LocalSnackbarHostState provides snackbarHostState,
             LocalReduceMotion provides appSettings.reduceMotion,
+            LocalTouchEffects provides appSettings.touchEffects,
             LocalContext provides localizedContext,
             LocalLayoutDirection provides layoutDirection,
         ) {

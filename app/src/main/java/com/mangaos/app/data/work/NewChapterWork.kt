@@ -74,7 +74,10 @@ class NewChapterCheckWorker(
 
     override suspend fun doWork(): Result {
         val preferences = ServiceLocator.settings.appSettings.first()
-        if (!preferences.notificationsEnabled || !preferences.newChapterNotifications) {
+        // Alerts and auto-download are separate choices: turning alerts off must not silently
+        // stop a download the reader asked for, and vice versa.
+        val alertsEnabled = preferences.notificationsEnabled && preferences.newChapterNotifications
+        if (!alertsEnabled && !preferences.autoDownload) {
             return Result.success()
         }
 
@@ -114,6 +117,11 @@ class NewChapterCheckWorker(
                 )
 
                 if (newChapters.isNotEmpty()) {
+                    // "Auto-download new chapters" is the download queue's own entry point; it
+                    // already skips chapters that are queued, running or complete.
+                    if (preferences.autoDownload) {
+                        runCatching { ServiceLocator.downloads.enqueue(manga, newChapters) }
+                    }
                     val thumbnail = covers.cache(
                         manga.key,
                         manga.coverUrl,
@@ -137,14 +145,16 @@ class NewChapterCheckWorker(
                             thumbnailPath = thumbnail,
                         )
                     }
-                    records.forEach(notifications::add)
-                    notifier.notify(
-                        manga = manga,
-                        chapters = newChapters,
-                        appNotificationId = records.firstOrNull()?.id,
-                        thumbnailPath = thumbnail,
-                        settings = preferences,
-                    )
+                    if (alertsEnabled) {
+                        records.forEach(notifications::add)
+                        notifier.notify(
+                            manga = manga,
+                            chapters = newChapters,
+                            appNotificationId = records.firstOrNull()?.id,
+                            thumbnailPath = thumbnail,
+                            settings = preferences,
+                        )
+                    }
                 }
 
                 watchStore.save(

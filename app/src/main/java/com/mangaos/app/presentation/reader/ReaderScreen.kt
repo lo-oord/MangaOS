@@ -191,15 +191,20 @@ fun ReaderScreen(
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 
+    // Two different choices: fullscreen hides every system bar, while "hide status bar" only
+    // takes the clock away and keeps the navigation bar reachable.
     DisposableEffect(settings.fullscreen, settings.hideStatusBar) {
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
-            if (settings.fullscreen || settings.hideStatusBar) {
-                controller.hide(WindowInsetsCompat.Type.systemBars())
-                controller.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
-                controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            when {
+                settings.fullscreen -> controller.hide(WindowInsetsCompat.Type.systemBars())
+                settings.hideStatusBar -> {
+                    controller.show(WindowInsetsCompat.Type.navigationBars())
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                }
+                else -> controller.show(WindowInsetsCompat.Type.systemBars())
             }
         }
         onDispose {
@@ -224,7 +229,14 @@ fun ReaderScreen(
             } else {
                 initialPage
             }
-            listState.scrollToItem(target.coerceIn(0, pages.lastIndex.coerceAtLeast(0)))
+            // Coming back from the settings screen keeps the list's own saved scroll position.
+            // Seeking to the chapter's stored page again was what threw the reader back to the
+            // beginning after any settings change.
+            val alreadyPlaced = listState.firstVisibleItemIndex != 0 ||
+                listState.firstVisibleItemScrollOffset != 0
+            if (!alreadyPlaced) {
+                listState.scrollToItem(target.coerceIn(0, pages.lastIndex.coerceAtLeast(0)))
+            }
             restored = true
         }
     }

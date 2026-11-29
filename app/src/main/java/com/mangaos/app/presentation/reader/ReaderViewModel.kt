@@ -303,7 +303,10 @@ class ReaderViewModel : ViewModel() {
     private fun prefetchNextChapters() {
         nextLoadJob?.cancel()
         nextLoadJob = viewModelScope.launch {
-            val toPreload = settings.value.preloadChapters.coerceIn(0, 1)
+            // The slider offers 0..3 and the memory window below keeps that many chapters, so
+            // the chosen number is what is actually fetched (it used to be capped at one).
+            val toPreload = settings.value.preloadChapters
+                .coerceIn(0, ReaderSettings.MAX_PRELOAD_CHAPTERS)
             if (toPreload == 0) return@launch
             var index = _currentChapterIndex.value + 1
             repeat(toPreload) {
@@ -628,12 +631,14 @@ class ReaderViewModel : ViewModel() {
         const val PREVIOUS_TRIGGER_PAGES = 1
 
         /**
-         * Only one chapter on each side of the reading position is held in memory. The window
-         * is deliberately small: turning a chapter keeps working, while decoded pages and
-         * their entries are released as the reader moves on instead of accumulating.
+         * One chapter behind and as many ahead as the reader may preload is held in memory. The
+         * window is deliberately small: turning a chapter keeps working, while decoded pages
+         * and their entries are released as the reader moves on instead of accumulating. The
+         * forward side follows the preload preference so a prefetched chapter is not trimmed
+         * away the moment it arrives.
          */
         const val KEEP_CHAPTERS_BEHIND = 1
-        const val KEEP_CHAPTERS_AHEAD = 1
-        const val MAX_LOADED_CHAPTERS = 3
+        const val KEEP_CHAPTERS_AHEAD = ReaderSettings.MAX_PRELOAD_CHAPTERS
+        const val MAX_LOADED_CHAPTERS = KEEP_CHAPTERS_BEHIND + KEEP_CHAPTERS_AHEAD + 1
     }
 }

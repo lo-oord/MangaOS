@@ -41,6 +41,8 @@ import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
 import com.mangaos.app.core.ui.components.MangaSearchField
+import com.mangaos.app.di.ServiceLocator
+import com.mangaos.app.domain.model.AppSettings
 import com.mangaos.app.domain.model.Manga
 import com.mangaos.app.domain.model.MangaViewMode
 import com.mangaos.app.domain.model.SourceFailure
@@ -65,6 +67,15 @@ fun LatestScreen(
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
+    val appSettings by ServiceLocator.settings.appSettings.collectAsStateWithLifecycle(
+        initialValue = AppSettings(),
+    )
+
+    // The "refresh on open" preference was stored but never read; the feed answers it here and
+    // only when the content already on screen has aged.
+    LaunchedEffect(Unit) {
+        if (appSettings.autoRefreshOnOpen) viewModel.refreshIfStale()
+    }
 
     // Only the empty/non-empty answer is read here. Reading the query itself would recompose the
     // whole feed — and every card in it — on each keystroke.

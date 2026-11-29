@@ -370,45 +370,63 @@ class LocalDownloadRepository(
         scheduler.pump(unmeteredOnly = appSettings.wifiOnlyDownloads)
     }
 
+    /**
+     * Runs one task's chapters. The number in flight at once is the reader's own preference
+     * (1..4): one chapter keeps the old behaviour, more than one is what the setting promises.
+     * A chapter is marked DOWNLOADING before it is launched, so it can never be picked twice.
+     */
     private suspend fun processTask(taskId: String) {
         cacheCover(taskId)
         updateTask(taskId) { it.copy(error = null) }
         while (true) {
             val task = findTask(taskId) ?: return
-            val chapter = task.chapters.firstOrNull { it.state == DownloadChapterState.QUEUED }
-                ?: break
-            setChapter(taskId, chapter.chapterId) {
-                it.copy(
-                    state = DownloadChapterState.DOWNLOADING,
-                    pageCount = 0,
-                    downloadedPages = 0,
-                    bytes = 0L,
-                    localDir = null,
-                    error = null,
-                )
+            val limit = appSettings.concurrentDownloads.coerceIn(1, MAX_PARALLEL_CHAPTERS)
+            val batch = task.chapters
+                .filter { it.state == DownloadChapterState.QUEUED }
+                .take(limit)
+            if (batch.isEmpty()) break
+            batch.forEach { chapter ->
+                setChapter(taskId, chapter.chapterId) {
+                    it.copy(
+                        state = DownloadChapterState.DOWNLOADING,
+                        pageCount = 0,
+                        downloadedPages = 0,
+                        bytes = 0L,
+                        localDir = null,
+                        error = null,
+                    )
+                }
             }
             persist(force = true)
             findTask(taskId)?.let { notifier.notify(it, appSettings) }
 
-            try {
-                downloadChapter(taskId, task.manga, chapter)
-            } catch (cancelled: CancellationException) {
-                persist(force = true)
-                throw cancelled
-            } catch (error: Throwable) {
-                // Pages that were already written stay on disk, so a retry only re-fetches
-                // what is missing instead of starting the chapter over.
-                setChapter(taskId, chapter.chapterId) {
-                    it.copy(
-                        state = DownloadChapterState.FAILED,
-                        error = failureMessage(error),
-                    )
-                }
-                persist(force = true)
-                findTask(taskId)?.let { notifier.notify(it, appSettings) }
+            coroutineScope {
+                batch.map { chapter ->
+                    async { runChapter(taskId, task.manga, chapter) }
+                }.awaitAll()
             }
         }
         finalizeTask(taskId)
+    }
+
+    private suspend fun runChapter(taskId: String, manga: Manga, chapter: DownloadChapter) {
+        try {
+            downloadChapter(taskId, manga, chapter)
+        } catch (cancelled: CancellationException) {
+            persist(force = true)
+            throw cancelled
+        } catch (error: Throwable) {
+            // Pages that were already written stay on disk, so a retry only re-fetches
+            // what is missing instead of starting the chapter over.
+            setChapter(taskId, chapter.chapterId) {
+                it.copy(
+                    state = DownloadChapterState.FAILED,
+                    error = failureMessage(error),
+                )
+            }
+            persist(force = true)
+            findTask(taskId)?.let { notifier.notify(it, appSettings) }
+        }
     }
 
     private suspend fun downloadChapter(taskId: String, manga: Manga, chapter: DownloadChapter) {
@@ -643,8 +661,12 @@ class LocalDownloadRepository(
         _downloads.value = next
     }
 
+    /**
+     * Persisting is serialised even when several chapters run at once: two writers renaming the
+     * same temp file would otherwise be able to leave a half-written queue on disk.
+     */
     private fun persist(force: Boolean) {
-        persistLocked(_downloads.value, force)
+        synchronized(lock) { persistLocked(_downloads.value, force) }
     }
 
     private fun persistLocked(next: List<Download>, force: Boolean) {
@@ -800,6 +822,9 @@ class LocalDownloadRepository(
 
         /** Pages of one chapter fetched at once. */
         const val PAGE_CONCURRENCY = 4
+
+        /** Upper bound of the "chapters at once" preference, matching the settings stepper. */
+        const val MAX_PARALLEL_CHAPTERS = 4
         const val PAGE_RETRY_DELAY_MS = 900L
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
         val ACTIVE_OR_DONE = setOf(

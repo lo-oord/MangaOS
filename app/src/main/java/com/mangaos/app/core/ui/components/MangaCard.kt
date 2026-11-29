@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +90,9 @@ import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.designsystem.MangaTheme
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassTokens
+import com.mangaos.app.core.ui.Haptics
 import com.mangaos.app.core.ui.LocalReduceMotion
+import com.mangaos.app.core.ui.LocalTouchEffects
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.core.util.displayGenres
 import com.mangaos.app.core.util.ratingLabel
@@ -625,8 +628,14 @@ private fun compactChapter(raw: String): String =
 private fun cardPressScale(interaction: MutableInteractionSource): State<Float> {
     val pressed by interaction.collectIsPressedAsState()
     val reduceMotion = LocalReduceMotion.current
+    // "Touch effects" owns the press animation; reduce motion always wins over it.
+    val touchEffects = LocalTouchEffects.current
+    val view = LocalView.current
+    LaunchedEffect(pressed) {
+        if (pressed) Haptics.tap(view)
+    }
     return animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) MangaCardMetrics.pressScale else 1f,
+        targetValue = if (pressed && !reduceMotion && touchEffects) MangaCardMetrics.pressScale else 1f,
         animationSpec = tween(durationMillis = MangaMotion.Fast),
         label = "cardPress",
     )

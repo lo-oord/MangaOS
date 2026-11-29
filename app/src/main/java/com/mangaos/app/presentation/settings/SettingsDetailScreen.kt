@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -180,24 +183,66 @@ fun SettingsDetailScreen(
                 }
             }
 
-            SettingsSection.NOTIFICATIONS -> item {
-                SettingsGroup(title = stringResource(R.string.settings_section_notifications)) {
-                    SettingsSwitchRow(
-                        icon = Icons.Outlined.NotificationsActive,
-                        title = stringResource(R.string.settings_notifications_enabled),
-                        checked = app.notificationsEnabled,
-                        onCheckedChange = { value ->
-                            viewModel.update { it.copy(notificationsEnabled = value) }
-                        },
-                        showDivider = true,
-                    )
-                    SettingsSwitchRow(
-                        icon = Icons.Outlined.Download,
-                        title = stringResource(R.string.settings_notifications_downloads),
-                        checked = app.downloadNotifications,
-                        onCheckedChange = { value ->
-                            viewModel.update { it.copy(downloadNotifications = value) }
-                        },
+            SettingsSection.NOTIFICATIONS -> {
+                item {
+                    SettingsGroup(title = stringResource(R.string.settings_section_notifications)) {
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.NotificationsActive,
+                            title = stringResource(R.string.settings_notifications_enabled),
+                            checked = app.notificationsEnabled,
+                            onCheckedChange = { value ->
+                                viewModel.update { it.copy(notificationsEnabled = value) }
+                            },
+                            showDivider = true,
+                        )
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.AutoStories,
+                            title = stringResource(R.string.settings_notifications_new_chapters),
+                            subtitle = stringResource(R.string.settings_notifications_new_chapters_desc),
+                            checked = app.newChapterNotifications,
+                            enabled = app.notificationsEnabled,
+                            onCheckedChange = { value ->
+                                viewModel.update { it.copy(newChapterNotifications = value) }
+                            },
+                            showDivider = true,
+                        )
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.Download,
+                            title = stringResource(R.string.settings_notifications_downloads),
+                            checked = app.downloadNotifications,
+                            enabled = app.notificationsEnabled,
+                            onCheckedChange = { value ->
+                                viewModel.update { it.copy(downloadNotifications = value) }
+                            },
+                            showDivider = true,
+                        )
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.VolumeUp,
+                            title = stringResource(R.string.settings_notifications_sound),
+                            checked = app.notificationSound,
+                            enabled = app.notificationsEnabled,
+                            onCheckedChange = { value ->
+                                viewModel.update { it.copy(notificationSound = value) }
+                            },
+                            showDivider = true,
+                        )
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.Vibration,
+                            title = stringResource(R.string.settings_notifications_vibration),
+                            checked = app.notificationVibration,
+                            enabled = app.notificationsEnabled,
+                            onCheckedChange = { value ->
+                                viewModel.update { it.copy(notificationVibration = value) }
+                            },
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.settings_notifications_channels_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.xs),
                     )
                 }
             }
@@ -211,6 +256,23 @@ fun SettingsDetailScreen(
                             checked = app.wifiOnlyDownloads,
                             onCheckedChange = { value ->
                                 viewModel.update { it.copy(wifiOnlyDownloads = value) }
+                            },
+                            showDivider = true,
+                        )
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.Download,
+                            title = stringResource(R.string.settings_downloads_auto),
+                            subtitle = stringResource(R.string.settings_downloads_auto_desc),
+                            checked = app.autoDownload,
+                            onCheckedChange = { value ->
+                                viewModel.update { it.copy(autoDownload = value) }
+                            },
+                            showDivider = true,
+                        )
+                        ConcurrencyRow(
+                            count = app.concurrentDownloads,
+                            onChange = { value ->
+                                viewModel.update { it.copy(concurrentDownloads = value) }
                             },
                             showDivider = true,
                         )
@@ -326,8 +388,20 @@ fun SettingsDetailScreen(
                         showDivider = true,
                     )
                     SettingsSwitchRow(
+                        icon = Icons.Outlined.TouchApp,
+                        title = stringResource(R.string.settings_interaction_touch_effects),
+                        subtitle = stringResource(R.string.settings_interaction_touch_effects_desc),
+                        checked = app.touchEffects,
+                        enabled = !app.reduceMotion,
+                        onCheckedChange = { value ->
+                            viewModel.update { it.copy(touchEffects = value) }
+                        },
+                        showDivider = true,
+                    )
+                    SettingsSwitchRow(
                         icon = Icons.Outlined.Vibration,
                         title = stringResource(R.string.settings_interaction_haptics),
+                        subtitle = stringResource(R.string.settings_interaction_haptics_desc),
                         checked = app.hapticFeedback,
                         onCheckedChange = { value ->
                             viewModel.update { it.copy(hapticFeedback = value) }
@@ -362,6 +436,16 @@ fun SettingsDetailScreen(
                         checked = app.autoRefreshOnOpen,
                         onCheckedChange = { value ->
                             viewModel.update { it.copy(autoRefreshOnOpen = value) }
+                        },
+                        showDivider = true,
+                    )
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Link,
+                        title = stringResource(R.string.settings_behavior_external_links),
+                        subtitle = stringResource(R.string.settings_behavior_external_links_desc),
+                        checked = app.openLinksExternally,
+                        onCheckedChange = { value ->
+                            viewModel.update { it.copy(openLinksExternally = value) }
                         },
                     )
                 }
@@ -563,6 +647,44 @@ private fun ThemeSwatch(color: Color) {
             .clip(CircleShape)
             .background(color)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+    )
+}
+
+/** A bounded stepper: the queue never runs more chapters at once than the downloader supports. */
+@Composable
+private fun ConcurrencyRow(
+    count: Int,
+    onChange: (Int) -> Unit,
+    showDivider: Boolean = false,
+) {
+    SettingsRow(
+        icon = Icons.Outlined.Speed,
+        title = stringResource(R.string.settings_downloads_concurrent),
+        subtitle = stringResource(R.string.settings_downloads_concurrent_desc),
+        showDivider = showDivider,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onChange(count - 1) }, enabled = count > 1) {
+                    Icon(
+                        imageVector = Icons.Outlined.Remove,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = { onChange(count + 1) }, enabled = count < 4) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        },
     )
 }
 

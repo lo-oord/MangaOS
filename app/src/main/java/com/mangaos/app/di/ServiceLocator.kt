@@ -139,7 +139,9 @@ object ServiceLocator {
         // the schedule across app restarts and reboots by itself.
         appScope.launch {
             settings.appSettings
-                .map { it.notificationsEnabled && it.newChapterNotifications }
+                // The periodic check also serves "auto-download new chapters", so it stays
+                // scheduled while either feature is on.
+                .map { (it.notificationsEnabled && it.newChapterNotifications) || it.autoDownload }
                 .distinctUntilChanged()
                 .collect { enabled ->
                     val scheduler = NewChapterScheduler(appContext)

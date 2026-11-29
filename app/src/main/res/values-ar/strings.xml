@@ -565,4 +565,23 @@
     <string name="delete_need_password">عيّن كلمة مرور أولًا ثم أعد المحاولة.</string>
     <string name="delete_in_progress">جارٍ الحذف…</string>
     <string name="notif_channel_updates">تحديثات MangaOS</string>
+
+    <string name="settings_notifications_new_chapters">الفصول الجديدة</string>
+    <string name="settings_notifications_new_chapters_desc">فحص مكتبتك في الخلفية وتنبيهك مرة واحدة لكل فصل جديد.</string>
+    <string name="settings_notifications_sound">الصوت</string>
+    <string name="settings_notifications_vibration">الاهتزاز</string>
+    <string name="settings_notifications_channels_note">يطبّق أندرويد الصوت والاهتزاز على قناة الفصول الجديدة.</string>
+    <string name="settings_downloads_auto">تنزيل الفصول الجديدة تلقائيًا</string>
+    <string name="settings_downloads_auto_desc">إضافة نسخة محمّلة من كل فصل جديد يُكتشف في عمل محفوظ.</string>
+    <string name="settings_downloads_concurrent">عدد الفصول المتزامنة</string>
+    <string name="settings_downloads_concurrent_desc">كم فصلًا يُنزّل بالتوازي داخل التنزيل الواحد (1–4).</string>
+    <string name="settings_interaction_touch_effects">تأثيرات اللمس</string>
+    <string name="settings_interaction_touch_effects_desc">تتفاعل البطاقات والعناصر بحركة ضغط صغيرة.</string>
+    <string name="settings_interaction_haptics_desc">اهتزاز قصير عند الضغط على بطاقة.</string>
+    <string name="settings_behavior_external_links">فتح الروابط في المتصفح</string>
+    <string name="settings_behavior_external_links_desc">فتح صفحة العمل في المتصفح. عند الإيقاف يُنسخ العنوان بدلًا من ذلك.</string>
+    <string name="settings_hub_hint">كل خيار أدناه يفتح قسمه الخاص.</string>
+    <string name="detail_open_source_page">فتح صفحة العمل</string>
+    <string name="detail_link_copied">تم نسخ الرابط</string>
+    <string name="detail_link_unavailable">لا يوجد عنوان مصدر لهذا العمل</string>
 </resources>

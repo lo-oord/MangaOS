@@ -1,6 +1,10 @@
 package com.mangaos.app.presentation.detail
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -139,6 +143,7 @@ import com.mangaos.app.domain.model.DownloadChapter
 import com.mangaos.app.domain.model.DownloadChapterState
 import com.mangaos.app.domain.model.findChapter
 import com.mangaos.app.domain.model.SourceFailure
+import com.mangaos.app.domain.model.AppSettings
 import com.mangaos.app.domain.model.Manga
 import com.mangaos.app.presentation.common.GuestNeed
 import com.mangaos.app.presentation.common.LocalGuestGate
@@ -208,6 +213,9 @@ private fun DetailContent(
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val guestGate = LocalGuestGate.current
+    val appSettings by ServiceLocator.settings.appSettings.collectAsStateWithLifecycle(
+        initialValue = AppSettings(),
+    )
 
     var menuOpen by remember { mutableStateOf(false) }
     var descriptionExpanded by remember { mutableStateOf(false) }
@@ -249,6 +257,33 @@ private fun DetailContent(
         runCatching { context.startActivity(chooser) }
     }
 
+    fun copySourceLink(url: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(manga.title, url))
+        scope.launch { snackbar.showSnackbar(context.getString(R.string.detail_link_copied)) }
+    }
+
+    /**
+     * "Open links in the browser" decides what this does. When no browser answers the intent,
+     * the address is copied instead of the tap silently doing nothing.
+     */
+    fun openSourcePage() {
+        menuOpen = false
+        val url = manga.url?.takeIf { it.startsWith("http") }
+        if (url == null) {
+            scope.launch { snackbar.showSnackbar(context.getString(R.string.detail_link_unavailable)) }
+            return
+        }
+        if (!appSettings.openLinksExternally) {
+            copySourceLink(url)
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { context.startActivity(intent) }.isSuccess
+        if (!opened) copySourceLink(url)
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -263,6 +298,11 @@ private fun DetailContent(
                     onBack = onBack,
                     onShare = ::share,
                     onRefresh = { menuOpen = false; viewModel.retry() },
+                    onOpenSource = if (manga.url?.startsWith("http") == true) {
+                        ::openSourcePage
+                    } else {
+                        null
+                    },
                 )
             }
 
@@ -544,6 +584,7 @@ private fun DetailHero(
     onBack: () -> Unit,
     onShare: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenSource: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -603,6 +644,15 @@ private fun DetailHero(
                             leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                             onClick = onRefresh,
                         )
+                        if (onOpenSource != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.detail_open_source_page)) },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.OpenInNew, contentDescription = null)
+                                },
+                                onClick = { onOpenSource?.invoke() },
+                            )
+                        }
                     }
                 }
             }

@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,12 +63,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import com.mangaos.app.R
+import com.mangaos.app.core.ui.Haptics
 import com.mangaos.app.core.designsystem.MangaGlass
 import com.mangaos.app.core.designsystem.MangaTheme
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassTokens
 import com.mangaos.app.core.ui.components.CoverImage
 import com.mangaos.app.domain.model.ReaderSettings
+import kotlin.math.roundToInt
 
 /*
  * The reader's chrome. Both bars are translucent panels floating above the page: they never
@@ -248,6 +251,17 @@ fun ReaderBottomBar(
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                             )
+                            // The percentage is a real preference, not decoration: turn it off
+                            // and the counter takes the whole capsule.
+                            if (settings.showProgressPercent) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "${(progress.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.primary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -445,6 +459,7 @@ private fun ReaderTool(
     active: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val view = LocalView.current
     val tint = when {
         !enabled -> scheme.onSurface.copy(alpha = 0.32f)
         active -> scheme.primary
@@ -459,7 +474,14 @@ private fun ReaderTool(
         color = if (active) scheme.primaryContainer else scheme.surfaceContainerHigh,
         contentColor = tint,
     ) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        IconButton(
+            onClick = {
+                Haptics.tap(view)
+                onClick()
+            },
+            enabled = enabled,
+            modifier = Modifier.size(48.dp),
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
