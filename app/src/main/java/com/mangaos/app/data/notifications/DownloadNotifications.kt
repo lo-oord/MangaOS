@@ -35,7 +35,30 @@ class DownloadNotifications(private val context: Context) {
 
     fun isEnabled(settings: AppSettings): Boolean = settings.notificationEnabled()
 
-    fun build(task: Download): Notification {
+    /**
+     * A finished task gets its own notification id. The task's own id belongs to the foreground
+     * service the download worker runs, and the system removes that notification when the work
+     * ends — which is why a completed or failed download used to vanish from the shade. Posting
+     * the final state under another id leaves it there until the reader dismisses it.
+     */
+    fun notifyFinished(task: Download, settings: AppSettings) {
+        if (!isEnabled(settings)) return
+        if (task.state != DownloadState.COMPLETED &&
+            task.state != DownloadState.FAILED &&
+            task.state != DownloadState.PARTIAL
+        ) {
+            return
+        }
+        ensureChannels(settings)
+        runCatching {
+            NotificationManagerCompat.from(context).notify(
+                NotificationIntents.finishedNotificationId(task.id),
+                build(task, finished = true),
+            )
+        }
+    }
+
+    fun build(task: Download, finished: Boolean = false): Notification {
         val state = task.state
         val text = contentText(task)
         val cover = thumbnail(task)
@@ -77,8 +100,9 @@ class DownloadNotifications(private val context: Context) {
                 (task.progress * 100f).roundToInt().coerceIn(0, 100),
                 false,
             )
-            DownloadState.COMPLETED -> builder.setAutoCancel(true)
-            DownloadState.FAILED, DownloadState.PARTIAL -> builder.setAutoCancel(false)
+            // The permanent copy is dismissible by a tap; the transient progress one is not.
+            DownloadState.COMPLETED -> builder.setAutoCancel(finished)
+            DownloadState.FAILED, DownloadState.PARTIAL -> builder.setAutoCancel(finished)
             DownloadState.CANCELLED -> builder.setAutoCancel(true)
         }
 
@@ -122,6 +146,12 @@ class DownloadNotifications(private val context: Context) {
             DownloadState.COMPLETED, DownloadState.CANCELLED -> Unit
         }
 
+        // A finished notification states the outcome only: no progress bar, no dead spinner.
+        if (finished) {
+            builder.setProgress(0, 0, false)
+            builder.setOnlyAlertOnce(false)
+        }
+
         return builder.build()
     }
 
@@ -136,8 +166,9 @@ class DownloadNotifications(private val context: Context) {
 
     fun cancel(taskId: String) {
         runCatching {
-            NotificationManagerCompat.from(context)
-                .cancel(NotificationIntents.downloadNotificationId(taskId))
+            val manager = NotificationManagerCompat.from(context)
+            manager.cancel(NotificationIntents.downloadNotificationId(taskId))
+            manager.cancel(NotificationIntents.finishedNotificationId(taskId))
         }
     }
 

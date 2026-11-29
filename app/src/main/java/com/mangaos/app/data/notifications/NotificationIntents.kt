@@ -26,10 +26,20 @@ object NotificationIntents {
         return value
     }
 
+    /**
+     * The id of the permanent "finished" copy of a task's notification. It sits in its own band
+     * so removing the foreground service's notification can never take it with it.
+     */
+    fun finishedNotificationId(taskId: String): Int =
+        downloadNotificationId(taskId) + FINISHED_ID_OFFSET
+
     fun chapterNotificationId(mangaKey: String): Int {
         val hash = mangaKey.hashCode()
         return (hash and 0x7FFFFFFF) % 40000 + 100000
     }
 
     const val SUMMARY_NOTIFICATION_ID = 900001
+
+    /** Keeps the finished copy clear of the task band and of the chapter-notification band. */
+    private const val FINISHED_ID_OFFSET = 700_000
 }

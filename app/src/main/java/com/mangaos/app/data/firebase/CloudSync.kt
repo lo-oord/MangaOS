@@ -52,6 +52,14 @@ class CloudSync(
     private var baseline: Map<String, Any?> = emptyMap()
     private val stamps = mutableMapOf<String, Long>()
 
+    /**
+     * Writes that the account has not accepted yet. A change made offline used to be marked as
+     * uploaded the moment it failed, so the reader's offline progress never reached the account
+     * when the connection came back; it is kept here until a write succeeds.
+     */
+    private val pending = mutableMapOf<String, Any?>()
+    private var retryJob: Job? = null
+
     private val _status = MutableStateFlow(Status.IDLE)
     val status: StateFlow<Status> = _status.asStateFlow()
 
@@ -105,8 +113,11 @@ class CloudSync(
         collector = null
         uploader?.cancel()
         uploader = null
+        retryJob?.cancel()
+        retryJob = null
         uid = null
         baseline = emptyMap()
+        synchronized(pending) { pending.clear() }
         // Per-account state must not survive the account: a stamp left over from the previous
         // reader would make this account's first snapshot look already applied.
         stamps.clear()
@@ -130,12 +141,35 @@ class CloudSync(
                 SetOptions.merge(),
             ).awaitUnit()
             changed.keys.forEach { key -> stamps[key] = now }
+            synchronized(pending) { pending.keys.removeAll(changed.keys) }
             _status.value = Status.SYNCED
         } catch (error: Exception) {
             // A denied write (rules) and a lost connection look the same to the reader, so the
-            // reason is logged instead of being dropped.
+            // reason is logged instead of being dropped — and the change stays queued.
             Log.w(TAG, "Preference upload failed for ${current.take(6)}…", error)
             _status.value = Status.OFFLINE
+            synchronized(pending) { pending.putAll(changed) }
+            scheduleRetry()
+        }
+    }
+
+    /**
+     * Retries the queued writes until they land. The delay grows and is capped, so an offline
+     * stretch costs one cheap failed write every few seconds instead of a hot loop, and the
+     * change survives until the account accepts it or the session ends.
+     */
+    private fun scheduleRetry() {
+        if (retryJob?.isActive == true) return
+        retryJob = scope.launch {
+            var attempt = 0
+            while (uid != null && synchronized(pending) { pending.isNotEmpty() }) {
+                attempt++
+                delay(minOf(RETRY_STEP_MILLIS * attempt, RETRY_MAX_MILLIS))
+                val batch = synchronized(pending) { pending.toMap().also { pending.clear() } }
+                if (batch.isEmpty()) continue
+                // A failed write puts its keys back and keeps this loop running.
+                upload(batch)
+            }
         }
     }
 
@@ -146,6 +180,8 @@ class CloudSync(
             val newer = fields.entries.mapNotNull { entry ->
                 val key = entry.key as? String ?: return@mapNotNull null
                 val remoteStamp = (remoteStamps[entry.key] as? Number)?.toLong() ?: 0L
+                // A change still queued from this device outranks the account's copy.
+                if (synchronized(pending) { key in pending }) return@mapNotNull null
                 if (remoteStamp <= (stamps[key] ?: 0L)) null else key to entry.value
             }
             if (newer.isEmpty()) return
@@ -202,6 +238,8 @@ class CloudSync(
 
     private companion object {
         const val TAG = "CloudSync"
+        const val RETRY_STEP_MILLIS = 2_000L
+        const val RETRY_MAX_MILLIS = 60_000L
         const val FIELD_FIELDS = "fields"
         const val FIELD_STAMPS = "stamps"
         const val DEBOUNCE_MILLIS = 700L

@@ -150,6 +150,16 @@ class ReaderViewModel : ViewModel() {
             try {
                 val key = "$sourceId/$mangaId"
                 val localWork = localStorage.works.value.firstOrNull { it.manga.key == key }
+                // A downloaded chapter opens from disk at once. Waiting for the source first
+                // made an offline chapter look broken for as long as two timeouts, and made an
+                // online one wait for a page it already had.
+                val cachedPages = downloads.localPages(key, chapterId)
+                val cachedChapters = localWork?.chapters?.let(ChapterOrder::ascending).orEmpty()
+                if (cachedPages.isNotEmpty() && cachedChapters.any { it.id == chapterId }) {
+                    showDownloadedChapter(localWork?.manga, chapterId, cachedChapters, cachedPages)
+                    refreshChapters()
+                    return@launch
+                }
                 val remoteManga = runCatching { mangaRepo.byId(sourceId, mangaId) }.getOrNull()
                 val remoteChapters = runCatching {
                     mangaRepo.chapters(sourceId, mangaId)
@@ -229,6 +239,63 @@ class ReaderViewModel : ViewModel() {
     }
 
     /**
+     * Opens a chapter that is already on the device: chapters from the local record, pages from
+     * the stored files in manifest order. Nothing here touches the network, so it is the same
+     * path online and offline.
+     */
+    private suspend fun showDownloadedChapter(
+        manga: Manga?,
+        chapterId: String,
+        chapters: List<Chapter>,
+        pages: List<String>,
+    ) {
+        val index = chapters.indexOfFirst { it.id == chapterId }
+        if (index < 0) return
+        if (manga != null) _manga.value = manga
+        _chapters.value = chapters
+        _currentChapterIndex.value = index
+        val chapter = chapters[index]
+        _initialPage.value = settingsRepo.readerPosition(positionKey(chapter.id)).first() ?: 0
+        recordProgress(chapter)
+        val stored = pages.mapIndexed { position, path ->
+            ReaderPage(
+                chapterId = chapter.id,
+                chapterNumber = chapter.number,
+                indexInChapter = position,
+                url = path,
+                headers = emptyMap(),
+            )
+        }
+        insertPagesInOrder(stored)
+        loadedChapterIds += chapter.id
+        chapterPageCounts[chapter.id] = stored.size
+        val states = _imageStates.value.toMutableMap()
+        stored.forEach { page -> states.putIfAbsent(page.key, ImageState.Loading) }
+        _imageStates.value = states
+    }
+
+    /**
+     * The source's own chapter list arrives after the stored one and only widens navigation: the
+     * pages already on screen are left untouched, so a slow or missing network never blanks a
+     * downloaded chapter.
+     */
+    private fun refreshChapters() {
+        val started = generation
+        val sourceNow = sourceId
+        val mangaNow = mangaId
+        if (sourceNow.isBlank() || mangaNow.isBlank()) return
+        viewModelScope.launch {
+            val remote = runCatching { mangaRepo.chapters(sourceNow, mangaNow) }.getOrNull()
+            if (started != generation || remote.isNullOrEmpty()) return@launch
+            offlineOnly = false
+            _chapters.value = ChapterOrder.ascending(remote)
+            val index = _chapters.value.indexOfFirst { it.id == currentChapterId }
+            if (index >= 0) _currentChapterIndex.value = index
+            if (settings.value.continuousReading) prefetchNextChapters()
+        }
+    }
+
+    /**
      * Loads one chapter and inserts its pages at the position its chapter index dictates. The
      * same path serves the forward prefetch, the backward prefetch and the retry button, so the
      * sequence can never be reordered or duplicated.
@@ -292,11 +359,31 @@ class ReaderViewModel : ViewModel() {
 
     /** Inserts by chapter index, so prepending and appending share one ordering rule. */
     private fun insertPagesInOrder(newPages: List<ReaderPage>) {
-        _pages.value = PageSequence.insertByChapter(
+        val merged = PageSequence.insertByChapter(
             existing = _pages.value,
             incoming = newPages,
             chapterOrder = _chapters.value.map { it.id },
             chapterIdOf = ReaderPage::chapterId,
+        )
+        _pages.value = inReadingOrder(merged)
+    }
+
+    /**
+     * The sequence invariant, applied to every insertion path: chapter order first, then the
+     * page's own position inside its chapter. Sorting here (rather than trusting each caller)
+     * is what keeps a page from ever appearing before an earlier one, whether the reader is
+     * turning forward, turning back, or a neighbouring chapter arrives late.
+     */
+    private fun inReadingOrder(pages: List<ReaderPage>): List<ReaderPage> {
+        if (pages.size < 2) return pages
+        val chapterIndex = _chapters.value
+            .withIndex()
+            .associate { (index, chapter) -> chapter.id to index }
+        return pages.sortedWith(
+            compareBy(
+                { page -> chapterIndex[page.chapterId] ?: Int.MAX_VALUE },
+                { page -> page.indexInChapter },
+            ),
         )
     }
 

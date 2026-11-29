@@ -83,6 +83,14 @@ class LocalDownloadRepository(
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
+        // OkHttp caps concurrent requests per host at 5 by default, which throttled the page
+        // fetches far below what the network can carry; the page semaphore is the real limit.
+        .dispatcher(
+            okhttp3.Dispatcher().apply {
+                maxRequests = PAGE_CONCURRENCY * MAX_PARALLEL_CHAPTERS
+                maxRequestsPerHost = PAGE_CONCURRENCY * MAX_PARALLEL_CHAPTERS
+            },
+        )
         // Downloaded pages go through the same overlay pipeline as the reader, so a page whose
         // translation is a separate text layer is stored complete.
         .addInterceptor(OverlayImageInterceptor)
@@ -591,7 +599,11 @@ class LocalDownloadRepository(
         }
         updateTask(taskId) { it.copy(error = message) }
         persist(force = true)
-        findTask(taskId)?.let { notifier.notify(it, appSettings) }
+        val finished = findTask(taskId) ?: return
+        notifier.notify(finished, appSettings)
+        // The foreground service owns the id above and the system drops it when the work ends,
+        // so the outcome is posted separately and stays in the shade.
+        notifier.notifyFinished(finished, appSettings)
     }
 
     // ------------------------------------------------------------------ helpers
@@ -820,12 +832,13 @@ class LocalDownloadRepository(
         const val NOTIFICATION_INTERVAL_MS = 700L
         const val PAGE_ATTEMPTS = 3
 
-        /** Pages of one chapter fetched at once. */
-        const val PAGE_CONCURRENCY = 4
+        /** Pages of one chapter fetched at once. The site serves images from a CDN, so more
+         *  parallel requests shorten a chapter rather than saturating one connection. */
+        const val PAGE_CONCURRENCY = 8
 
         /** Upper bound of the "chapters at once" preference, matching the settings stepper. */
         const val MAX_PARALLEL_CHAPTERS = 4
-        const val PAGE_RETRY_DELAY_MS = 900L
+        const val PAGE_RETRY_DELAY_MS = 400L
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
         val ACTIVE_OR_DONE = setOf(
             DownloadChapterState.QUEUED,
