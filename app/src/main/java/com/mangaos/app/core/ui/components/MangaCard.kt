@@ -1,5 +1,6 @@
 package com.mangaos.app.core.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +85,7 @@ import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.Dimens
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.designsystem.MangaTheme
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassTokens
@@ -106,10 +110,16 @@ import com.mangaos.app.domain.model.MangaViewMode
  * facts belong on the card. Shape, spacing, type and colours are owned here.
  */
 
-/** Every size the cards use, so no screen can introduce a near-miss value of its own. */
+/**
+ * Every size the cards use, so no screen can introduce a near-miss value of its own.
+ *
+ * The measurements are deliberately compact: a little less cover height, padding and gap than
+ * before, which fits noticeably more works on a screen while keeping the title, rating and
+ * status legible.
+ */
 object MangaCardMetrics {
     /** One cover proportion for card, list row and skeleton; covers are cropped, never squashed. */
-    val CoverAspect = Dimens.coverAspect
+    val CoverAspect = 0.75f
 
     /** Title lines reserved in a grid card, so a short name never produces a shorter card. */
     const val TitleLines = 2
@@ -117,33 +127,37 @@ object MangaCardMetrics {
     /** A list row has more width, so a long name still gets two lines before it ellipsises. */
     const val ListTitleLines = 2
 
-    val corner = 20.dp
-    val innerCorner = 14.dp
-    val contentPadding = 12.dp
+    val corner = 16.dp
+    val innerCorner = 12.dp
+    val contentPadding = 10.dp
     val hairline = 1.dp
 
-    val titleMetaGap = 5.dp
-    val metaFooterGap = 10.dp
-    val listGap = 12.dp
-    val listPadding = 10.dp
-    val listCoverWidth = 96.dp
+    val titleMetaGap = 4.dp
+    val metaFooterGap = 6.dp
+    val listGap = 10.dp
+    val listPadding = 8.dp
+    val listCoverWidth = 78.dp
 
-    val badgeHeight = 24.dp
-    val badgeHorizontalPadding = 8.dp
-    val badgeVerticalPadding = 3.dp
-    val badgeIconSize = 12.dp
+    val badgeHeight = 20.dp
+    val badgeHorizontalPadding = 7.dp
+    val badgeVerticalPadding = 2.dp
+    val badgeIconSize = 11.dp
+    val statusDotSize = 6.dp
     val badgeGap = 4.dp
-    val badgeInset = 8.dp
+    val badgeInset = 6.dp
     val listBadgeInset = 5.dp
 
-    val factIconSize = 13.dp
-    val genreHeight = 22.dp
-    val genreHorizontalPadding = 9.dp
+    val factIconSize = 12.dp
+    val genreHeight = 20.dp
+    val genreHorizontalPadding = 8.dp
 
-    val gridMinWidth = 150.dp
-    val gridGap = 12.dp
-    val gridVerticalGap = 12.dp
-    val pressScale = 0.975f
+    val gridMinWidth = 142.dp
+    val gridGap = 8.dp
+    val gridVerticalGap = 8.dp
+    val pressScale = 0.98f
+
+    /** Three cards per row in landscape; portrait stays adaptive to the screen width. */
+    const val LandscapeColumns = 3
 }
 
 /**
@@ -154,8 +168,14 @@ enum class MangaCardContext {
     /** The "Latest" feed: newest-chapter badge on the cover plus the real publication time. */
     LATEST,
 
-    /** Every other surface (catalogue, search, library, downloads): cover, title, rating, genre. */
+    /** Every other surface (catalogue, library, downloads): cover, title, rating, genre. */
     CATALOG,
+
+    /**
+     * Search results: the facts needed to recognise a work before opening it — rating, state and
+     * up to two genres. Nothing is invented: a missing fact simply drops out of the card.
+     */
+    SEARCH,
 }
 
 /** How the two cover badges are arranged when both are present. */
@@ -209,7 +229,7 @@ fun MangaCard(
                     Spacer(Modifier.height(MangaCardMetrics.titleMetaGap))
                     CardDate(label = date)
                 }
-                CardFooter(manga = manga)
+                CardFooter(manga = manga, context = context)
             }
         }
     }
@@ -258,7 +278,7 @@ fun MangaListRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = manga.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = MangaCardMetrics.ListTitleLines,
@@ -268,7 +288,7 @@ fun MangaListRow(
                 Spacer(Modifier.height(MangaCardMetrics.titleMetaGap))
                 CardDate(label = date)
             }
-            CardFooter(manga = manga)
+            CardFooter(manga = manga, context = context)
         }
     }
 }
@@ -278,49 +298,20 @@ fun MangaListRow(
 /* --------------------------------------------------------------------------------------- */
 
 /**
- * The one glass frame behind every card: shadow, translucent themed fill, a soft accent glow in
- * the corner and a hairline that takes the active theme's primary. No literal colour is used, so
- * switching theme repaints the card without restarting the app.
+ * The one frame behind every card: the active theme's surface, one neutral hairline and a small
+ * shadow in the light palettes. No accent glow and no coloured border — the cover supplies the
+ * colour, the card supplies the structure, and switching theme repaints it on the next frame.
  */
 @Composable
 private fun Modifier.cardGlass(shape: Shape): Modifier {
     val scheme = MaterialTheme.colorScheme
     val tokens = glassTokens()
-    val top = if (tokens.dark) {
-        scheme.surfaceContainerHigh.copy(alpha = 0.92f)
-    } else {
-        scheme.surface.copy(alpha = 0.97f)
-    }
-    val bottom = if (tokens.dark) {
-        scheme.surface.copy(alpha = 0.88f)
-    } else {
-        scheme.surfaceContainerLow.copy(alpha = 0.96f)
-    }
-    val accent = scheme.primary
+    val fill = if (tokens.dark) scheme.surfaceContainerHigh else scheme.surface
     return this
-        .shadow(tokens.shadow + 2.dp, shape, clip = false)
+        .shadow(tokens.shadow, shape, clip = false)
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(top, bottom)))
-        .background(
-            Brush.radialGradient(
-                colors = listOf(
-                    accent.copy(alpha = if (tokens.dark) 0.18f else 0.10f),
-                    Color.Transparent,
-                ),
-                center = Offset.Unspecified,
-                radius = 720f,
-            ),
-        )
-        .border(
-            width = MangaCardMetrics.hairline,
-            brush = Brush.verticalGradient(
-                listOf(
-                    accent.copy(alpha = if (tokens.dark) 0.50f else 0.34f),
-                    accent.copy(alpha = if (tokens.dark) 0.16f else 0.10f),
-                ),
-            ),
-            shape = shape,
-        )
+        .background(fill)
+        .border(MangaCardMetrics.hairline, scheme.outlineVariant, shape)
 }
 
 /* --------------------------------------------------------------------------------------- */
@@ -349,7 +340,11 @@ private fun MangaCardCover(
     } else {
         null
     }
-    val status = manga.status.takeIf { it != MangaStatus.UNKNOWN }
+    // A search result states the work's state in its footer instead, so the cover stays clean
+    // there; on every other surface the state is a quiet pill over the artwork.
+    val status = manga.status.takeIf {
+        it != MangaStatus.UNKNOWN && context == MangaCardContext.CATALOG
+    }
 
     Box(
         modifier = modifier
@@ -358,32 +353,24 @@ private fun MangaCardCover(
     ) {
         MangaCoverArt(manga = manga, modifier = Modifier.fillMaxSize())
 
-        // The artwork sinks into the card's own glass at its lower edge, so the cover and the
-        // information below it read as one pane instead of two stacked blocks.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.55f to Color.Transparent,
-                        1f to scheme.surface.copy(alpha = 0.35f),
-                    ),
-                ),
-        )
-
         if (chapter != null || status != null) {
             if (layout == BadgeLayout.ROW) {
-                Row(
+                // Explicit corners instead of SpaceBetween: when only the state is present it
+                // must still sit at the top end of the cover, not drift to the start.
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(badgeInset),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top,
                 ) {
-                    if (chapter != null) {
-                        ChapterBadge(text = appString(R.string.chapter_number, chapter))
+                    chapter?.let { value ->
+                        ChapterBadge(
+                            text = appString(R.string.chapter_number, value),
+                            modifier = Modifier.align(Alignment.TopStart),
+                        )
                     }
-                    if (status != null) StatusBadge(status = status)
+                    status?.let { value ->
+                        StatusBadge(status = value, modifier = Modifier.align(Alignment.TopEnd))
+                    }
                 }
             } else {
                 Column(
@@ -400,16 +387,6 @@ private fun MangaCardCover(
                 }
             }
         }
-
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .border(
-                    width = MangaCardMetrics.hairline,
-                    color = scheme.primary.copy(alpha = glassTokens().let { if (it.dark) 0.30f else 0.18f }),
-                    shape = shape,
-                ),
-        )
     }
 }
 
@@ -449,65 +426,117 @@ private fun CardDate(label: String) {
 }
 
 /**
- * Rating and genre share one quiet footer line. Each is optional; when one is missing the other
- * simply takes the space, and when both are missing the whole line is not composed at all — the
- * card never leaves an empty slot.
+ * The facts a card can carry: rating, state and genre.
+ *
+ * Every one is optional and is dropped — not blanked — when the source did not supply it, so an
+ * incomplete work never leaves a hole in the card. Catalogue cards keep one genre chip; search
+ * results also state the work's status and list up to two genres on their own quiet line.
  */
 @Composable
-private fun CardFooter(manga: Manga) {
+private fun CardFooter(manga: Manga, context: MangaCardContext) {
     val rating = ratingLabel(manga.rating)
-    val genre = displayGenres(manga.genres, 1).firstOrNull()
-    if (rating == null && genre == null) return
+    val status = manga.status.takeIf {
+        it != MangaStatus.UNKNOWN && context == MangaCardContext.SEARCH
+    }
+    val genres = when (context) {
+        MangaCardContext.SEARCH -> displayGenres(manga.genres, 2)
+        else -> displayGenres(manga.genres, 1)
+    }
+    val chip = if (context == MangaCardContext.SEARCH) null else genres.firstOrNull()
+
+    if (rating == null && status == null && chip == null && genres.isEmpty()) return
 
     Spacer(Modifier.height(MangaCardMetrics.metaFooterGap))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        rating?.let { label ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = null,
-                    tint = MangaTheme.tokens.rating,
-                    modifier = Modifier.size(MangaCardMetrics.factIconSize + 1.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
+    if (rating != null || status != null || chip != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            rating?.let { label -> RatingFact(label) }
+            if (rating != null && (status != null || chip != null)) Spacer(Modifier.weight(1f))
+            status?.let { value -> StatusFact(value) }
+            chip?.let { label -> GenreChip(label) }
         }
-        if (rating != null && genre != null) Spacer(Modifier.weight(1f))
-        genre?.let { label ->
-            Surface(
-                modifier = Modifier.height(MangaCardMetrics.genreHeight),
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                border = androidx.compose.foundation.BorderStroke(
-                    MangaCardMetrics.hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                ),
-            ) {
-                Box(
-                    modifier = Modifier.padding(
-                        horizontal = MangaCardMetrics.genreHorizontalPadding,
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+    }
+    if (context == MangaCardContext.SEARCH && genres.isNotEmpty()) {
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = genres.joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The source's own rating beside one star. Nothing is shown when the source has no rating. */
+@Composable
+private fun RatingFact(label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Filled.Star,
+            contentDescription = null,
+            tint = MangaTheme.tokens.rating,
+            modifier = Modifier.size(MangaCardMetrics.factIconSize + 1.dp),
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * The work's state as a small coloured dot plus its label. The colour identifies the state; the
+ * text stays in the body colour, so the card does not gain a saturated block.
+ */
+@Composable
+private fun StatusFact(status: MangaStatus) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(MangaCardMetrics.statusDotSize)
+                .clip(CircleShape)
+                .background(mangaStatusColor(status)),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = appString(mangaStatusLabel(status)),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * A genre on a neutral pill: the theme's secondary container, never a second accent colour. It
+ * stays distinguishable from the card fill in light, dark and AMOLED palettes while keeping the
+ * muted text contrast intact.
+ */
+@Composable
+private fun GenreChip(label: String) {
+    Surface(
+        modifier = Modifier.height(MangaCardMetrics.genreHeight),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = MangaCardMetrics.genreHorizontalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -527,12 +556,8 @@ fun ChapterBadge(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.height(MangaCardMetrics.badgeHeight),
         shape = RoundedCornerShape(50),
-        color = scheme.surface.copy(alpha = if (tokens.dark) 0.88f else 0.94f),
+        color = scheme.surface.copy(alpha = if (tokens.dark) 0.86f else 0.92f),
         contentColor = scheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            MangaCardMetrics.hairline,
-            scheme.primary.copy(alpha = 0.28f),
-        ),
     ) {
         Box(
             modifier = Modifier.padding(
@@ -552,49 +577,39 @@ fun ChapterBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** The work's state as a filled badge in its semantic colour, with a matching glyph. */
+/**
+ * The work's state over the artwork: a quiet surface pill with one coloured dot. The state is
+ * still readable at a glance, but it no longer paints a saturated block on every cover.
+ */
 @Composable
 private fun StatusBadge(status: MangaStatus, modifier: Modifier = Modifier) {
-    val color = mangaStatusColor(status)
-    // The fill is the status colour itself, so the badge reads at a glance on any cover; the
-    // label picks black or white from the fill's luminance so it stays legible in every theme.
-    val content = if (color.luminance() > 0.55f) Color(0xFF0A0F0C) else Color.White
+    val scheme = MaterialTheme.colorScheme
+    val tokens = glassTokens()
     Surface(
         modifier = modifier.height(MangaCardMetrics.badgeHeight),
         shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.94f),
-        contentColor = content,
+        color = scheme.surface.copy(alpha = if (tokens.dark) 0.86f else 0.92f),
+        contentColor = scheme.onSurfaceVariant,
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = MangaCardMetrics.badgeHorizontalPadding,
-                vertical = MangaCardMetrics.badgeVerticalPadding,
-            ),
+            modifier = Modifier.padding(horizontal = MangaCardMetrics.badgeHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = statusGlyph(status),
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(MangaCardMetrics.badgeIconSize),
+            Box(
+                modifier = Modifier
+                    .size(MangaCardMetrics.statusDotSize)
+                    .clip(CircleShape)
+                    .background(mangaStatusColor(status)),
             )
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = appString(mangaStatusLabel(status)),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
         }
     }
-}
-
-private fun statusGlyph(status: MangaStatus): ImageVector = when (status) {
-    MangaStatus.ONGOING -> Icons.Filled.PlayArrow
-    MangaStatus.COMPLETED -> Icons.Outlined.CheckCircle
-    MangaStatus.HIATUS -> Icons.Outlined.Pause
-    MangaStatus.CANCELLED -> Icons.Outlined.Close
-    MangaStatus.UNKNOWN -> Icons.Outlined.Schedule
 }
 
 /** A release key such as `12@2024-05-01` is reduced to its chapter number. */
@@ -612,7 +627,7 @@ private fun cardPressScale(interaction: MutableInteractionSource): State<Float> 
     val reduceMotion = LocalReduceMotion.current
     return animateFloatAsState(
         targetValue = if (pressed && !reduceMotion) MangaCardMetrics.pressScale else 1f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = MangaMotion.Fast),
         label = "cardPress",
     )
 }
@@ -725,6 +740,22 @@ fun CoverImage(
 /* Containers                                                                              */
 /* --------------------------------------------------------------------------------------- */
 
+/**
+ * The column count every manga grid uses. Landscape is three across, as a rule and not as a
+ * consequence of the width: a phone held sideways shows 3 cards, not 4 or 5 stretched ones.
+ * Portrait keeps [MangaCardMetrics.gridMinWidth] as its minimum and adapts to the actual width,
+ * so tablets and split-screen windows are handled without a device list.
+ */
+@Composable
+fun mangaGridColumns(): GridCells {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    return if (landscape) {
+        GridCells.Fixed(MangaCardMetrics.LandscapeColumns)
+    } else {
+        GridCells.Adaptive(minSize = MangaCardMetrics.gridMinWidth)
+    }
+}
+
 @Composable
 fun MangaGrid(
     mangas: List<Manga>,
@@ -737,9 +768,9 @@ fun MangaGrid(
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
-        // Adaptive columns keep the same card proportion on phones and tablets instead of
-        // stretching three enormous cards across a wide screen.
-        columns = GridCells.Adaptive(minSize = MangaCardMetrics.gridMinWidth),
+        // Portrait stays adaptive, so a phone or a tablet picks the column count its width can
+        // hold; landscape asks for three, not for whatever a fixed pixel width happens to give.
+        columns = mangaGridColumns(),
         state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -859,8 +890,8 @@ fun MangaCollection(
     AnimatedContent(
         targetState = viewMode,
         transitionSpec = {
-            fadeIn(tween(if (reduceMotion) 0 else 180)) togetherWith
-                fadeOut(tween(if (reduceMotion) 0 else 120))
+            fadeIn(tween(if (reduceMotion) 0 else MangaMotion.Standard)) togetherWith
+                fadeOut(tween(if (reduceMotion) 0 else MangaMotion.Fast))
         },
         label = "mangaCollectionMode",
     ) { mode ->

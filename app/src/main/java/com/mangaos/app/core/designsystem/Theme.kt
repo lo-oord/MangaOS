@@ -645,8 +645,10 @@ data class ThemeTokens(
 )
 
 fun themeTokens(scheme: ColorScheme, dark: Boolean, amoled: Boolean): ThemeTokens = ThemeTokens(
-    success = if (dark) Color(0xFF4DCB8C) else BrandColors.Ongoing,
-    warning = if (dark) Color(0xFFE6BE6A) else BrandColors.Hiatus,
+    // Semantic colours are muted so a status label reads as information, not as a second accent
+    // fighting the palette. There are only three of them, and no theme adds a fourth.
+    success = if (dark) BrandColors.OngoingDark else BrandColors.Ongoing,
+    warning = if (dark) BrandColors.HiatusDark else BrandColors.Hiatus,
     rating = BrandColors.Rating,
     elevatedSurface = scheme.surfaceContainerHigh,
     textPrimary = scheme.onSurface,

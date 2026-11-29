@@ -37,6 +37,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mangaos.app.R
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.ui.components.AppDrawer
 import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.AppTopBar
@@ -231,29 +232,28 @@ private fun MainNavHost(
     modifier: Modifier,
 ) {
     val navScope = rememberCoroutineScope()
-    val transitionMillis = if (reduceMotion) 0 else 200
+    // One duration for forward and back, taken from the shared motion scale. The slide is a
+    // sixteenth of the screen: enough to show the direction, short enough to never feel laggy.
+    val enterMillis = if (reduceMotion) 0 else MangaMotion.Standard
+    val exitMillis = if (reduceMotion) 0 else MangaMotion.Fast
     androidx.navigation.compose.NavHost(
         navController = navController,
         startDestination = DrawerDestination.startRoute,
         modifier = modifier,
         enterTransition = {
-            if (reduceMotion) {
-                fadeIn(androidx.compose.animation.core.tween(0))
-            } else {
-                fadeIn(androidx.compose.animation.core.tween(transitionMillis)) +
-                    slideInHorizontally(androidx.compose.animation.core.tween(transitionMillis)) { it / 16 }
-            }
+            fadeIn(androidx.compose.animation.core.tween(enterMillis, easing = MangaMotion.Easing)) +
+                slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(enterMillis, easing = MangaMotion.Easing),
+                ) { it / 16 }
         },
-        exitTransition = { fadeOut(androidx.compose.animation.core.tween(if (reduceMotion) 0 else 150)) },
+        exitTransition = { fadeOut(androidx.compose.animation.core.tween(exitMillis)) },
         popEnterTransition = {
-            if (reduceMotion) {
-                fadeIn(androidx.compose.animation.core.tween(0))
-            } else {
-                fadeIn(androidx.compose.animation.core.tween(transitionMillis)) +
-                    slideInHorizontally(androidx.compose.animation.core.tween(transitionMillis)) { -it / 16 }
-            }
+            fadeIn(androidx.compose.animation.core.tween(enterMillis, easing = MangaMotion.Easing)) +
+                slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(enterMillis, easing = MangaMotion.Easing),
+                ) { -it / 16 }
         },
-        popExitTransition = { fadeOut(androidx.compose.animation.core.tween(if (reduceMotion) 0 else 150)) },
+        popExitTransition = { fadeOut(androidx.compose.animation.core.tween(exitMillis)) },
     ) {
         composable(DrawerDestination.LATEST.route) {
             com.mangaos.app.presentation.latest.LatestScreen(

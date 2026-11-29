@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -25,40 +26,37 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * The glass design system.
+ * The surface system.
  *
- * One source of truth for every translucent surface in MangaOS: cards, the top bar, the reader's
+ * One source of truth for every raised surface in MangaOS: cards, the top bar, the reader's
  * controls, bottom sheets, dialogs and menus. Nothing here hard-codes a colour — the tokens are
  * derived from the active [MaterialTheme] colour scheme, so all eight themes and the AMOLED mode
- * stay consistent, and a theme change recolours every glass surface on the next frame.
+ * stay consistent, and a theme change recolours every surface on the next frame.
  *
- * Performance: no blur pass is used. The glass look comes from a translucent fill, a hairline
- * border and a single vertical sheen, which cost one extra draw call instead of a full-screen
- * offscreen buffer — long lists and the reader keep their frame rate on modest devices.
+ * The surfaces are deliberately quiet: a single translucent fill and one neutral hairline. There
+ * is no blur pass, no coloured glow and no per-element accent border, which keeps large lists at
+ * full frame rate and keeps the pages from looking busy.
  */
 object MangaGlass {
 
     /** Corner radius shared by every glass container. */
-    val corner = 22.dp
+    val corner = 16.dp
 
     /** Tighter radius for dialogs and menus, which sit inside a scrim. */
-    val dialogCorner = 24.dp
+    val dialogCorner = 20.dp
 
     /** Hairline border width; a single value so no surface looks heavier than another. */
     val borderWidth = 1.dp
-
-    /** Blur is disabled by design; kept as a documented token for future devices. */
-    val blurRadius = 0.dp
 }
 
-/** Resolved glass values for the palette that is currently applied. */
+/** Resolved surface values for the palette that is currently applied. */
 @Immutable
 data class GlassTokens(
     /** Translucent fill drawn over whatever is behind the surface. */
     val background: Color,
     /** Hairline outline that separates the surface from the background. */
     val border: Color,
-    /** Top sheen; the only decorative gradient in the system. */
+    /** Kept for callers that used to draw a sheen; no longer painted by the system. */
     val highlight: Color,
     /** Scrim used behind dialogs and sheets. */
     val scrim: Color,
@@ -78,40 +76,37 @@ fun glassTokens(): GlassTokens {
         val dark = scheme.background.luminance() < 0.5f
         GlassTokens(
             background = if (dark) {
-                scheme.surface.copy(alpha = 0.84f)
+                scheme.surfaceContainerHigh
             } else {
-                scheme.surface.copy(alpha = 0.92f)
+                scheme.surface
             },
-            border = scheme.primary.copy(alpha = if (dark) 0.22f else 0.16f),
-            highlight = if (dark) {
-                Color.White.copy(alpha = 0.05f)
-            } else {
-                scheme.surfaceContainerLowest.copy(alpha = 0.55f)
-            },
+            // A neutral hairline, never the theme accent: an accent line on every panel is what
+            // made the interface look striped.
+            border = scheme.outlineVariant,
+            highlight = Color.Transparent,
             scrim = scheme.scrim.copy(alpha = if (dark) 0.62f else 0.42f),
-            shadow = if (dark) 0.dp else 6.dp,
+            shadow = if (dark) 0.dp else 2.dp,
             dark = dark,
         )
     }
 }
 
 /**
- * The fill of a glass panel. Screens use this instead of an opaque container colour so every
- * card, row and sheet is the same pane of glass over the page wash.
+ * The fill of a panel. Screens use this instead of an opaque container colour so every card, row
+ * and sheet is the same pane over the page.
  */
 @Composable
 fun glassPanelFill(): Color = glassTokens().background
 
-/** The hairline that outlines a glass panel. */
+/** The hairline that outlines a panel. */
 @Composable
 fun glassPanelBorder(): BorderStroke = BorderStroke(MangaGlass.borderWidth, glassTokens().border)
 
 /**
- * The page background every screen sits on: the theme's canvas with two very soft accent glows,
- * one under the header and one low on the opposite side. It is what the translucent panels are
- * made of — without a wash behind them, glass would just read as a flat grey.
- *
- * Two static radial gradients, drawn once: no animation, no blur pass, no extra layer.
+ * The page background every screen sits on: the theme's canvas with one very soft accent wash
+ * behind the header. It is what the translucent panels are made of — without a wash behind them,
+ * the surfaces would read as flat grey — and it is a single static gradient, drawn once: no
+ * animation, no blur pass, no extra layer.
  */
 @Composable
 fun GlassBackdrop(
@@ -125,26 +120,14 @@ fun GlassBackdrop(
             .fillMaxSize()
             .background(scheme.background)
             .drawBehind {
-                val width = size.width
-                val height = size.height
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            scheme.primary.copy(alpha = if (dark) 0.20f else 0.12f),
+                            scheme.primary.copy(alpha = if (dark) 0.10f else 0.06f),
                             Color.Transparent,
                         ),
-                        center = androidx.compose.ui.geometry.Offset(width * 0.18f, -height * 0.05f),
-                        radius = width * 1.05f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            scheme.tertiary.copy(alpha = if (dark) 0.14f else 0.08f),
-                            Color.Transparent,
-                        ),
-                        center = androidx.compose.ui.geometry.Offset(width * 0.95f, height * 0.88f),
-                        radius = width * 0.95f,
+                        center = Offset(size.width * 0.18f, -size.height * 0.05f),
+                        radius = size.width * 1.05f,
                     ),
                 )
             },
@@ -153,41 +136,28 @@ fun GlassBackdrop(
 }
 
 /**
- * The glass toolbar used by top bars: the same translucent fill as every other surface plus one
- * hairline along its bottom edge, which is what separates a floating bar from the page content.
+ * The toolbar used by top bars: the same fill as every other surface plus one hairline along its
+ * bottom edge, which is what separates a floating bar from the page content.
  */
 @Composable
 fun Modifier.glassBar(): Modifier {
     val tokens = glassTokens()
-    val scheme = MaterialTheme.colorScheme
     return this
-        .shadow(if (tokens.dark) 0.dp else 4.dp)
+        .shadow(tokens.shadow, clip = false)
         .background(tokens.background)
-        .background(Brush.verticalGradient(listOf(tokens.highlight, Color.Transparent)))
-        // A very soft accent wash ties the bar to the active theme, so it reads as the top edge
-        // of the same glass the cards are made of instead of a neutral strip above them.
-        .background(
-            Brush.horizontalGradient(
-                listOf(
-                    scheme.primary.copy(alpha = if (tokens.dark) 0.12f else 0.06f),
-                    Color.Transparent,
-                    scheme.tertiary.copy(alpha = if (tokens.dark) 0.10f else 0.05f),
-                ),
-            ),
-        )
         .drawBehind {
             drawLine(
                 color = tokens.border,
-                start = androidx.compose.ui.geometry.Offset(0f, size.height),
-                end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                start = Offset(0f, size.height),
+                end = Offset(size.width, size.height),
                 strokeWidth = MangaGlass.borderWidth.toPx(),
             )
         }
 }
 
 /**
- * A glass container: shadow (light palettes only), translucent fill, top sheen and a hairline
- * border. Every popup, card and floating control is built on this one composable.
+ * A raised container: a hairline neutral border, a quiet shadow in light palettes and the shared
+ * fill. Every popup, card and floating control is built on this one composable.
  */
 @Composable
 fun GlassSurface(
@@ -203,11 +173,6 @@ fun GlassSurface(
             .shadow(tokens.shadow, shape, clip = false)
             .clip(shape)
             .background(tokens.background)
-            .background(
-                Brush.verticalGradient(
-                    listOf(tokens.highlight, Color.Transparent),
-                ),
-            )
             .then(
                 if (bordered) {
                     Modifier.border(MangaGlass.borderWidth, tokens.border, shape)

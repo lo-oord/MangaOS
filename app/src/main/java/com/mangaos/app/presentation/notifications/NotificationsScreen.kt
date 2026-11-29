@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangaos.app.R
-import com.mangaos.app.core.designsystem.BrandColors
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassPanelBorder
 import com.mangaos.app.core.designsystem.glassPanelFill
@@ -256,6 +255,7 @@ private fun notificationIcon(type: NotificationType) = when (type) {
 
 @Composable
 private fun notificationAccent(type: NotificationType): Color = when (type) {
-    NotificationType.NEW_CHAPTER -> BrandColors.Ongoing
+    // The list has one accent — the theme's own — instead of a second green beside it.
+    NotificationType.NEW_CHAPTER -> MaterialTheme.colorScheme.primary
     NotificationType.SYSTEM -> MaterialTheme.colorScheme.onSurfaceVariant
 }

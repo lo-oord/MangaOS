@@ -1,5 +1,6 @@
 package com.mangaos.app.core.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -175,8 +177,10 @@ fun ShimmerBlock(
 
 @Composable
 fun MangaGridSkeleton(modifier: Modifier = Modifier) {
-    // Mirrors the real grid card: two columns, the same cover proportion and a glass body, so the
-    // feed does not jump when the first page arrives.
+    // Mirrors the real grid: the same column count (including the landscape rule), the same cover
+    // proportion and the same body spacing, so the feed does not jump when the first page arrives.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (landscape) MangaCardMetrics.LandscapeColumns else 2
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -185,7 +189,7 @@ fun MangaGridSkeleton(modifier: Modifier = Modifier) {
     ) {
         repeat(3) {
             Row(horizontalArrangement = Arrangement.spacedBy(MangaCardMetrics.gridGap)) {
-                repeat(2) {
+                repeat(columns) {
                     Column(
                         modifier = Modifier
                             .weight(1f)

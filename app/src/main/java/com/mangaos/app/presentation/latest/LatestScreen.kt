@@ -211,6 +211,7 @@ private fun SearchBody(
                     onMangaClick = onMangaClick,
                     gridState = gridState,
                     listState = listState,
+                    context = MangaCardContext.SEARCH,
                     footer = footer,
                 )
             }

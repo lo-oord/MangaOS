@@ -5,15 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mangaos.app.MainActivity
 import com.mangaos.app.R
+import com.mangaos.app.core.designsystem.BrandColors
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.domain.model.Chapter
 import com.mangaos.app.domain.model.Manga
 import com.mangaos.app.domain.model.AppSettings
-import java.io.File
 
 /**
  * New-chapter alerts: one aggregated notification per work, so five new chapters do not mean
@@ -46,7 +47,7 @@ class NewChapterNotifications(private val context: Context) {
 
         val builder = NotificationCompat.Builder(context, NotificationIntents.CHANNEL_NEW_CHAPTERS)
             .setSmallIcon(R.mipmap.ic_stat_mangaos)
-            .setColor(0xFF018AFE.toInt())
+            .setColor(BrandColors.Primary.toArgb())
             .setContentTitle(manga.title)
             .setSubText(context.appString(R.string.notif_new_chapter_available))
             .setContentText(
@@ -59,7 +60,9 @@ class NewChapterNotifications(private val context: Context) {
             .setOnlyAlertOnce(false)
             .setContentIntent(openManga(manga, appNotificationId))
 
-        thumbnail(thumbnailPath)?.let { builder.setLargeIcon(it) }
+        // A real cover when one could be cached, the app mark otherwise: the notification never
+        // arrives with an empty icon slot, and the fallback is a bitmap, never a blank space.
+        (thumbnail(thumbnailPath) ?: fallbackIcon())?.let { builder.setLargeIcon(it) }
 
         runCatching {
             val manager = NotificationManagerCompat.from(context)
@@ -71,7 +74,7 @@ class NewChapterNotifications(private val context: Context) {
                 NotificationIntents.SUMMARY_NOTIFICATION_ID,
                 NotificationCompat.Builder(context, NotificationIntents.CHANNEL_NEW_CHAPTERS)
                     .setSmallIcon(R.mipmap.ic_stat_mangaos)
-                    .setColor(0xFF018AFE.toInt())
+                    .setColor(BrandColors.Primary.toArgb())
                     .setContentTitle(context.appString(R.string.notif_new_chapter_available))
                     .setContentText(context.appString(R.string.notif_new_chapter_group_text))
                     .setGroup(NotificationIntents.GROUP_NEW_CHAPTERS)
@@ -107,22 +110,46 @@ class NewChapterNotifications(private val context: Context) {
         )
     }
 
+    /**
+     * Decodes the cached cover for the large icon.
+     *
+     * [CoverStore] stores an absolute path and reports it as a `file:` URI, which is `file:/data/…`
+     * for a local file. Stripping only a literal `file://` left that single-slash form in place,
+     * `File("file:/data/…")` did not exist, and the icon was silently dropped — the reason the
+     * artwork never appeared. Both forms are normalised here, and the bitmap is sampled down so a
+     * very large cover can never be decoded at full size inside the notification binder.
+     */
     private fun thumbnail(path: String?): Bitmap? {
-        val local = path?.let { if (it.startsWith("file://")) it.removePrefix("file://") else it }
-            ?: return null
+        val file = notificationCoverFile(path) ?: return null
         return runCatching {
-            if (!File(local).exists()) return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(local, bounds)
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
             var sample = 1
-            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) {
+            while (bounds.outWidth / sample > ICON_MAX_SIZE ||
+                bounds.outHeight / sample > ICON_MAX_SIZE
+            ) {
                 sample *= 2
             }
-            BitmapFactory.decodeFile(local, BitmapFactory.Options().apply { inSampleSize = sample })
+            BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                },
+            )
         }.getOrNull()
     }
 
+    /** The app's logo, used when no cover could be cached, so the icon slot is never empty. */
+    private fun fallbackIcon(): Bitmap? = runCatching {
+        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_foreground)
+    }.getOrNull() ?: runCatching {
+        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_stat_mangaos)
+    }.getOrNull()
+
     private companion object {
         const val MAX_LINES = 6
+        const val ICON_MAX_SIZE = 256
     }
 }

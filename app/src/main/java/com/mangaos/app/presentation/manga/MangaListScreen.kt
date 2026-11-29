@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.UiState
 import com.mangaos.app.core.ui.components.EmptyState
 import com.mangaos.app.core.ui.components.ErrorState
+import com.mangaos.app.core.ui.components.MangaCardContext
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
@@ -53,6 +55,9 @@ fun MangaListScreen(
     val sources by ServiceLocator.sources.enabledSources.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
+
+    // Only the yes/no answer is read: typing recomposes the field, not every card in the results.
+    val searchActive by remember { derivedStateOf { viewModel.query.isNotBlank() } }
 
     var sheetManga by remember { mutableStateOf<Manga?>(null) }
     val snackbarHostState = LocalSnackbarHostState.current
@@ -103,6 +108,11 @@ fun MangaListScreen(
                         onMangaLongClick = { sheetManga = it },
                         gridState = gridState,
                         listState = listState,
+                        context = if (searchActive) {
+                            MangaCardContext.SEARCH
+                        } else {
+                            MangaCardContext.CATALOG
+                        },
                     )
                 }
             }
