@@ -3,7 +3,6 @@ package com.mangaos.app.sources.registry
 import com.mangaos.app.sources.core.MangaSource
 import com.mangaos.app.sources.core.SourceCapability
 import com.mangaos.app.sources.implementations.MangaTekSource
-import com.mangaos.app.sources.implementations.TeamXSource
 
 /**
  * A bundled server: identity, display metadata, its icon (none by default) and a factory. The
@@ -23,28 +22,25 @@ data class SourceDefinition(
 )
 
 /**
- * The single list of servers compiled into MangaOS: one primary and one backup.
+ * The single list of servers compiled into MangaOS: the Arabic server, and only it.
  *
- * Both implementations are native and live inside the APK, so there is nothing to install or
- * update separately and no extension repository is loaded at runtime. The Sources screen, the
+ * The implementation is native and lives inside the APK, so there is nothing to install or update
+ * separately and no extension repository is loaded at runtime. The Sources screen, the
  * enable/disable state, the picker and the repository all read this list.
  *
  * Identity is the stable [SourceDefinition.id], never the display name: a renamed server keeps
  * every library entry, reading position and download that already belongs to it. The MangaTek
- * implementation therefore keeps its id `mangatek` and Team X keeps `teamx`.
+ * implementation therefore keeps its id `mangatek` while it is shown as «السيرفر العربي».
  */
 object NativeSourceRegistry {
 
-    /**
-     * The server the app opens on: the primary one, enabled on a fresh install while the backup
-     * stays off until the reader chooses it.
-     */
+    /** The server the app opens on and the only one enabled on a fresh install. */
     const val DEFAULT_ID = "mangatek"
 
     val definitions: List<SourceDefinition> = listOf(
         SourceDefinition(
             id = "mangatek",
-            name = "السيرفر الرئيسي",
+            name = "السيرفر العربي",
             description = "الخادم الافتراضي الذي يبدأ عليه التطبيق",
             lang = "ar",
             baseUrl = "https://mangatek.com",
@@ -55,20 +51,6 @@ object NativeSourceRegistry {
                 SourceCapability.SEARCH,
             ),
             factory = ::MangaTekSource,
-        ),
-        SourceDefinition(
-            id = "teamx",
-            name = "السيرفر الاحتياطي",
-            description = "خادم بديل يمكن تفعيله بدلًا من الخادم الرئيسي",
-            lang = "ar",
-            baseUrl = "https://olympustaff.com",
-            version = "1.0.0",
-            capabilities = setOf(
-                SourceCapability.LATEST,
-                SourceCapability.POPULAR,
-                SourceCapability.SEARCH,
-            ),
-            factory = ::TeamXSource,
         ),
     )
 

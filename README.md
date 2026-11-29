@@ -55,7 +55,6 @@ app/src/main/java/com/mangaos/app/
 | MangaAr | ar | mangaar.com |
 | Thunder Scans | en | en-thunderscans.com |
 | Asura Scans | en | asurascans.com |
-| Team X Manga | ar | olympustaff.com |
 | Azora | ar | azorafly.com |
 | Manga Dar | ar | mangadar.com |
 | Manga Origin | ar | teammangaorigin.blogspot.com |
@@ -190,8 +189,10 @@ enable/disable choice, and `NativeMangaRepository` runs each call isolated so on
 cannot affect the others. `tools/verify_native_sources.py` checks the live sites with the same
 parsing rules as the app.
 
-The primary server is the default source. `SourceRepository.defaultSourceId` is the first entry
-of the registry, the enabled list is ordered with it first, and the Latest feed resolves
-«saved choice → primary → first enabled» without writing anything. A failure keeps the choice and
+The single bundled server is shown as «السيرفر العربي» and keeps the stable id `mangatek`, so
+library entries, reading positions and downloads survive the rename. It is the default source:
+`SourceRepository.defaultSourceId` is the first entry of the registry, the enabled list is
+ordered with it first, and the Latest feed resolves «saved choice → default → first enabled»
+without writing anything. A failure keeps the choice and
 shows a retry state instead of switching servers silently. The Latest screen has no source
 switcher of its own; choosing a server belongs to the Sources screen.

@@ -69,10 +69,11 @@ class NativeSourcesTest {
     }
 
     @Test
-    fun `exactly one primary and one backup server ship in the app`() {
+    fun `the Arabic server ships alone in the app`() {
         val definitions = NativeSourceRegistry.definitions
-        assertEquals(2, definitions.size)
-        assertEquals(listOf("mangatek", "teamx"), definitions.map { it.id })
+        assertEquals(1, definitions.size)
+        assertEquals(listOf("mangatek"), definitions.map { it.id })
+        assertEquals("السيرفر العربي", definitions.single().name)
         definitions.forEach { definition ->
             val source = definition.factory()
             assertEquals(definition.id, source.id)

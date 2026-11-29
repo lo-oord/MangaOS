@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * The Latest feed.
  *
- * It reads one source — the reader's choice, or the primary server when nothing was chosen — and
+ * It reads one source — the reader's choice, or the default server when nothing was chosen — and
  * exposes no source switcher of its own: choosing a server belongs to the Sources screen, so this
  * page has nothing above the feed that could shift the cards away from where they were.
  */

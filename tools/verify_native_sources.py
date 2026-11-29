@@ -346,35 +346,6 @@ def despair() -> dict:
     }
 
 
-# ----------------------------------------------------------------------------- Team X
-def teamx() -> dict:
-    base = "https://olympustaff.com"
-    listing = soup(f"{base}/series/")
-    cards = listing.select("div.listupd div.bsx a[href]")
-    require(bool(cards), "listing returned no cards")
-    href = cards[0]["href"]
-    title = cards[0].get("title") or cards[0].get_text(strip=True)
-    series = soup(href, {"Referer": f"{base}/series/"})
-    require(series.select_one("div.author-info-title h1") is not None, "details have no title")
-    chapters = [c for c in series.select("div.chapter-card") if not c.select_one("span.locked")]
-    require(bool(chapters), "no chapters")
-    chapter_href = chapters[0].select_one("a")["href"]
-    reader = soup(chapter_href, {"Referer": href})
-    images = reader.select("div.image_list canvas[data-src], div.image_list img[src]")
-    require(bool(images), "chapter has no pages")
-    info = [s.get_text(strip=True) for s in series.select(".full-list-info > small")]
-    status = info[info.index("الحالة:") + 1] if "الحالة:" in info else None
-    return {
-        "search": len(soup(f"{base}/search?keyword={urllib.parse.quote(title[:8])}")
-                      .select("div.tx-grid a.tx-card")),
-        "manga": series.select_one("div.author-info-title h1").get_text(strip=True),
-        "chapters": len(chapters),
-        "pages": len(images),
-        "status": status,
-        "author": None,
-    }
-
-
 # ----------------------------------------------------------------------------- MangaTik
 def mangatik() -> dict:
     base = "https://mangatik.com"
@@ -425,7 +396,6 @@ CHECKS = {
     "mangatek": lambda: blocked_only("MangaTek", "https://mangatek.com/manga-list"),
     "mangakawaii": kawaii,
     "despairmanga": despair,
-    "teamx": teamx,
     "mangadar": lambda: blocked_only("MangaDar", "https://mangadar.com/manga/"),
     "mangatik": mangatik,
     "dilar": lambda: blocked_only("Dilar", "https://dilar.tube/api/series?page=1"),

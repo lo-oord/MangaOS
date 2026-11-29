@@ -72,13 +72,13 @@ class SourceUnavailableException(
  * every source is part of the APK and only its enabled flag changes.
  *
  * Only one source is active at a time: enabling one disables the others, so a request is never
- * split between the primary server and the backup.
+ * split between two servers.
  */
 interface SourceRepository {
     /** Every bundled source, with its current enabled flag. */
     val sources: StateFlow<List<SourceInfo>>
 
-    /** Sources usable for new requests, ordered for the picker (the primary server first). */
+    /** Sources usable for new requests, ordered for the picker (the default server first). */
     val enabledSources: StateFlow<List<SourceInfo>>
 
     /**

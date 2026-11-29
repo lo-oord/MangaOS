@@ -41,10 +41,10 @@ class NativeSourceRegistryTest {
     }
 
     @Test
-    fun `the primary server is the default and the backup follows it`() {
+    fun `the Arabic server is the only one and the default`() {
         assertEquals("mangatek", NativeSourceRegistry.DEFAULT_ID)
+        assertEquals(1, NativeSourceRegistry.definitions.size)
         assertEquals(NativeSourceRegistry.DEFAULT_ID, NativeSourceRegistry.definitions.first().id)
-        assertEquals("teamx", NativeSourceRegistry.definitions.last().id)
     }
 
     @Test

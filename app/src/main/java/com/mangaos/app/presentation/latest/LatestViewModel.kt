@@ -85,7 +85,7 @@ class LatestViewModel : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
-     * The source the feed reads from. A stored choice wins, the primary server is the fallback,
+     * The source the feed reads from. A stored choice wins, the default server is the fallback,
      * and only if neither is enabled does the first enabled source stand in. This is resolved, not
      * written: nothing is persisted just because the app opened.
      */
@@ -238,7 +238,7 @@ class LatestViewModel : ViewModel() {
             _state.value = LatestUiState.NoSources
             return
         }
-        // One source is always active: the chosen one, or the primary server by default. A
+        // One source is always active: the chosen one, or the default server. A
         // failure changes the error state, never the choice.
         val scope = preferred?.let { id -> sources.filter { it.id == id } }
             ?.takeIf { it.isNotEmpty() }
