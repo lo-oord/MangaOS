@@ -151,6 +151,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.jsoup)
     implementation(libs.kotlinx.serialization.json)
+    // The MangaTek reader hides the seeds of its page/unlock proofs in an obfuscated script; the
+    // reference implementation decodes them by running the script's own string decoder.
+    implementation(libs.quickjs.android)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

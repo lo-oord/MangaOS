@@ -8,12 +8,16 @@ import com.mangaos.app.sources.core.SourceChapter
 import com.mangaos.app.sources.core.SourceException
 import com.mangaos.app.sources.core.SourceManga
 import com.mangaos.app.sources.core.SourcePage
+import com.mangaos.app.sources.implementations.mangatek.MangaTekCrypto
+import com.mangaos.app.sources.implementations.mangatek.MangaTekFingerprint
 import com.mangaos.app.sources.implementations.mangatek.MangaTekOverlay
+import com.mangaos.app.sources.implementations.mangatek.MangaTekSeeds
+import com.mangaos.app.sources.implementations.mangatek.PageOverlay
 import com.mangaos.app.sources.network.SourceHttp
 import com.mangaos.app.sources.network.array
 import com.mangaos.app.sources.network.coverImage
-import com.mangaos.app.sources.network.firstText
 import com.mangaos.app.sources.network.int
+import com.mangaos.app.sources.network.long
 import com.mangaos.app.sources.network.obj
 import com.mangaos.app.sources.network.raw
 import com.mangaos.app.sources.network.string
@@ -23,8 +27,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.nodes.Document
 
@@ -32,10 +37,17 @@ import org.jsoup.nodes.Document
  * MangaTek (mangatek.com), an Astro site: the listing is HTML, while a series page and the
  * reader embed their data in `props` attributes.
  *
- * A MangaTek page may carry its translated text separately from the image. Those bubbles are
- * kept with their page (see [MangaTekOverlay]) instead of being dropped, so the reader shows
- * the full page. A chapter whose page list is only completed by the site's reader script (it
- * answers `pending` entries) is refused with a clear message rather than shown half empty.
+ * A chapter is completed in three steps, in this order, because the site only reveals the next
+ * one when it is needed:
+ *  1. the reader page carries `imageUrls`, the pages already published;
+ *  2. a page marked `pending` means the list is incomplete, and the reader's own endpoint
+ *     (`/api/reader/pages`) returns the whole chapter. It needs a proof derived from two rotating
+ *     seeds that live in the reader script, hence [MangaTekSeeds];
+ *  3. the translated text either arrives as an encrypted `overlayBlob` beside the page list, or
+ *     only from `/api/reader/unlock` after that same proof.
+ *
+ * Both endpoints also expect the device fingerprint of [MangaTekFingerprint]. Nothing is
+ * guessed: a missing proof is reported as a failure instead of showing a half-empty chapter.
  */
 class MangaTekSource : MangaSource {
 
@@ -50,6 +62,19 @@ class MangaTekSource : MangaSource {
     )
 
     private val http = SourceHttp(SourceHttp.ANDROID_USER_AGENT)
+    private val fingerprint by lazy { MangaTekFingerprint(SourceHttp.ANDROID_USER_AGENT) }
+
+    /** The reader script's seeds, kept until the site publishes a new bundle. */
+    @Volatile
+    private var cachedSeeds: Pair<String, MangaTekSeeds.Seeds>? = null
+
+    /**
+     * The series page answers details and chapters from the same document. It is kept for a few
+     * seconds so opening a work costs one request instead of three (details, chapters and the
+     * latest-chapter lookup all read it), without ever serving a stale listing much later.
+     */
+    @Volatile
+    private var cachedSeries: Triple<String, Long, Document>? = null
 
     override suspend fun popular(page: Int): List<SourceManga> =
         listing("$baseUrl/manga-list?sort=views&page=$page")
@@ -117,16 +142,14 @@ class MangaTekSource : MangaSource {
     }
 
     override suspend fun details(mangaId: String): SourceManga? {
-        val slug = mangaId.trim('/').substringAfterLast("/")
-        val document = http.document("$baseUrl/manga/$slug")
-        val series = astroProp(document, "manga")?.obj("manga") ?: return null
+        val slug = slugOf(mangaId)
+        val series = seriesDocument(slug).let { astroProp(it, "manga")?.obj("manga") } ?: return null
         return series.toManga(slug)
     }
 
     override suspend fun chapters(mangaId: String): List<SourceChapter> {
-        val slug = mangaId.trim('/').substringAfterLast("/")
-        val document = http.document("$baseUrl/manga/$slug")
-        val series = astroProp(document, "manga")?.obj("manga")
+        val slug = slugOf(mangaId)
+        val series = seriesDocument(slug).let { astroProp(it, "manga")?.obj("manga") }
             ?: throw SourceException(SourceFailure.PARSING, "The series data is missing")
         val chapters = series.array("MangaChapters").orEmpty().mapNotNull { element ->
             val chapter = element.obj() ?: return@mapNotNull null
@@ -135,9 +158,9 @@ class MangaTekSource : MangaSource {
             val isMachineTranslated = chapter.int("isAI") == 1
             val createdAt = (chapter.string("created_at") ?: chapter.string("createdAt")).orEmpty()
             // The same chapter number can appear more than once (the original and the machine
-            // translated release). A number alone is therefore not an identity: the creation
-            // time keeps every release distinct, so page counts, progress and the reader's
-            // chapter index never point at another release with the same number.
+            // translated release), and both open the same reader URL. The creation time keeps
+            // the two rows distinct so the list key never repeats, while the reader address
+            // still comes from the chapter number alone.
             SourceChapter(
                 id = if (createdAt.isBlank()) number else "$number@$createdAt",
                 number = number,
@@ -145,7 +168,7 @@ class MangaTekSource : MangaSource {
                     append(title?.takeIf { it.isNotBlank() && it != "Chapter $number" } ?: "Chapter $number")
                     if (isMachineTranslated) append(" (مترجم)")
                 },
-                publishedAt = (chapter.string("created_at") ?: chapter.string("createdAt")).toInstantMillis(),
+                publishedAt = createdAt.toInstantMillis(),
             )
         }
         if (chapters.isEmpty()) throw SourceException(SourceFailure.EMPTY, "This series has no chapters")
@@ -153,51 +176,29 @@ class MangaTekSource : MangaSource {
     }
 
     override suspend fun pages(mangaId: String, chapterId: String): List<SourcePage> {
-        val slug = mangaId.trim('/').substringAfterLast("/")
+        val slug = slugOf(mangaId)
         // The id carries the release's creation time (see [chapters]); the reader URL only
         // needs the chapter number.
         val number = chapterId.substringBefore("@")
         val document = http.document("$baseUrl/reader/$slug/$number")
         val props = astroProp(document, "imageUrls")
+            ?: throw SourceException(SourceFailure.PARSING, "The reader data is missing")
 
-        val embedded = props?.array("imageUrls").orEmpty().map { element ->
-            when (element) {
-                is JsonPrimitive -> ReaderImage(element.content, pending = false, trap = false)
-                is JsonObject -> ReaderImage(
-                    url = element.string("url").orEmpty(),
-                    pending = element.boolValue("pending"),
-                    trap = element.boolValue("isTrap"),
-                )
-                else -> ReaderImage("", pending = false, trap = false)
-            }
-        }
-        // A decoy page (the site's trap) is dropped. A page the site marks as pending still
-        // carries a usable URL, and dropping it used to shorten a chapter to nothing; it is
-        // kept so the whole chapter is readable.
-        var imageUrls = embedded
+        val embedded = props.array("imageUrls").orEmpty().map { it.toReaderImage() }
+        // A `pending` entry marks a page the site publishes only to its reader: the embedded
+        // list is then incomplete, and using it would drop pages (or show placeholder images).
+        val images = if (embedded.any { it.pending }) fetchReaderImages(document, props) else embedded
+
+        // A decoy page (the site's trap) is dropped: it is never shown to a reader.
+        val imageUrls = images
             .filterNot { it.trap }
             .map { resolveUrl(it.url) }
             .filter { it.isNotBlank() }
             .distinct()
-        // The reader markup is the authority on how many pages the chapter has: some chapters
-        // publish no props at all, and others publish a props list that stops before pages the
-        // markup still renders (lazily loaded images). When the markup holds more distinct pages
-        // than the props and contains all of them, its order is used so no page is dropped.
-        val fromMarkup = domPages(document)
-        if (imageUrls.isEmpty()) {
-            imageUrls = fromMarkup
-        } else if (fromMarkup.size > imageUrls.size && imageUrls.all { it in fromMarkup }) {
-            imageUrls = fromMarkup
-        }
         if (imageUrls.isEmpty()) throw SourceException(SourceFailure.EMPTY, "This chapter has no pages")
 
-        // A chapter whose translated text lives in a separate layer that only the site's own
-        // reader can unlock is shown with its original image, never refused: the artwork is
-        // the chapter, and a missing text layer must not hide it.
-        val overlays = if (props == null) emptyList() else {
-            runCatching { overlaysFor(document, props) }.getOrDefault(emptyList())
-        }
-        val offset = props?.int("overlayPageOffset") ?: 0
+        val overlays = overlaysFor(document, props)
+        val offset = props.int("overlayPageOffset") ?: 0
         val byPage = overlays.associate { (offset + it.pageNumber - 1) to it.bubbles }
 
         return imageUrls.mapIndexed { index, imageUrl ->
@@ -212,47 +213,139 @@ class MangaTekSource : MangaSource {
         }
     }
 
-    /** The page's translated bubbles: an embedded blob, or the reader's overlay answer. */
-    private fun overlaysFor(document: Document, props: JsonObject): List<com.mangaos.app.sources.implementations.mangatek.PageOverlay> {
-        val blob = props.string("overlayBlob")
-        if (blob != null) {
-            val pages = runCatching { MangaTekOverlay.decryptEmbedded(blob) }.getOrNull()
+    /** The whole chapter, from the endpoint the site's own reader calls for pending pages. */
+    private suspend fun fetchReaderImages(document: Document, props: JsonObject): List<ReaderImage> {
+        val chapterId = props.long("chapterId")
+            ?: throw SourceException(SourceFailure.PARSING, "The reader did not publish a chapter id")
+        val token = props.string("unlockToken")
+            ?: throw SourceException(SourceFailure.PARSING, "The reader did not publish an unlock token")
+        val seeds = readerSeeds(document)
+        val body = buildJsonObject {
+            put("chapterId", chapterId)
+            put("mangaSlug", props.string("mangaSlug").orEmpty())
+            put("chapterNumber", props.string("chapterRef").orEmpty())
+            put("token", token)
+            put("proof", MangaTekCrypto.proof(seeds.proofSalt, token, chapterId))
+        }
+        val payload = http.post(PAGES_API, body.toString(), headers = fingerprint.headers)
+        val data = http.parseJson(payload, PAGES_API).obj()?.get("data") as? JsonArray
+            ?: throw SourceException(SourceFailure.PARSING, "The chapter pages are missing")
+        val images = data.map { it.toReaderImage() }
+        if (images.isEmpty()) throw SourceException(SourceFailure.EMPTY, "This chapter has no pages")
+        return images
+    }
+
+    /** The page's translated bubbles: an embedded blob, or the reader's unlock answer. */
+    private suspend fun overlaysFor(document: Document, props: JsonObject): List<PageOverlay> {
+        props.string("overlayBlob")?.let { blob ->
+            val pages = runCatching { MangaTekOverlay.parsePages(MangaTekCrypto.decryptEmbedded(blob)) }
+                .getOrNull()
             if (!pages.isNullOrEmpty()) return pages
         }
-        // `textMode == "overlay"` means the translation is answered only to the site's signed
-        // reader. The page images are still the real chapter, so no overlay is painted and the
-        // page is shown as published.
-        return emptyList()
+        if (props.string("textMode") != "overlay") return emptyList()
+
+        val chapterId = props.long("chapterId") ?: return emptyList()
+        val token = props.string("unlockToken") ?: return emptyList()
+        return runCatching { unlock(document, props, chapterId, token) }.getOrDefault(emptyList())
     }
 
     /**
-     * Pages rendered into the reader markup. A page image may be deferred: the real address then
-     * lives in `data-src`, `data-original`, `data-lazy-src` or the first `srcset` candidate, while
-     * `src` is a placeholder. Reading only `src` used to collect a chapter with missing pages.
+     * Asks the reader's unlock endpoint for the text layer. A challenge is answered with the
+     * proof-of-work it asks for; a Turnstile challenge cannot be answered outside a browser, so
+     * such a chapter is shown as published (its artwork) instead of with an invented layer.
      */
-    private fun domPages(document: Document): List<String> =
-        document.select("main img, [data-reader] img, .reader img, img[src], img[data-src]")
-            .mapNotNull { image ->
-                val candidates = listOf(
-                    image.absUrl("src"),
-                    image.attr("src"),
-                    image.absUrl("data-src"),
-                    image.attr("data-src"),
-                    image.absUrl("data-original"),
-                    image.attr("data-original"),
-                    image.absUrl("data-lazy-src"),
-                    image.attr("data-lazy-src"),
-                    image.attr("srcset").substringBefore(',').substringBefore(' ').trim(),
-                )
-                candidates.asSequence()
-                    .map { resolveUrl(it) }
-                    .firstOrNull { url ->
-                        url.startsWith("http") &&
-                            !DOM_LOGO.containsMatchIn(url) &&
-                            !PLACEHOLDER_IMAGE.containsMatchIn(url)
-                    }
+    private suspend fun unlock(
+        document: Document,
+        props: JsonObject,
+        chapterId: Long,
+        token: String,
+    ): List<PageOverlay> {
+        val seeds = readerSeeds(document)
+        val request = buildJsonObject {
+            put("chapterId", chapterId)
+            put("token", token)
+            put("proof", MangaTekCrypto.proof(seeds.proofSalt, token, chapterId))
+            put("esid", MangaTekCrypto.esid(seeds.readerSeed))
+            put("fpc", fingerprint.fpc)
+        }
+        var response = http.parseJson(
+            http.post(UNLOCK_API, request.toString(), headers = fingerprint.headers),
+            UNLOCK_API,
+        ).obj() ?: return emptyList()
+
+        if (response.flag("needs_challenge")) {
+            val nonce = response.string("nonce")
+            val pow = nonce?.let { MangaTekCrypto.pow(it, response.int("pow_bits") ?: 0) }
+            if (response.flag("turnstile_required")) return emptyList()
+            val retry = buildJsonObject {
+                put("chapterId", chapterId)
+                put("token", token)
+                put("proof", MangaTekCrypto.proof(seeds.proofSalt, token, chapterId))
+                put("esid", MangaTekCrypto.esid(seeds.readerSeed))
+                put("fpc", fingerprint.fpc)
+                put("nonce", nonce)
+                put("pow", pow)
             }
-            .distinct()
+            response = http.parseJson(
+                http.post(UNLOCK_API, retry.toString(), headers = fingerprint.headers),
+                UNLOCK_API,
+            ).obj() ?: return emptyList()
+        }
+
+        if (response.flag("denied")) return emptyList()
+        val overlay = response.string("overlay") ?: return emptyList()
+        val plain = MangaTekCrypto.decryptOverlay(
+            readerSeed = seeds.readerSeed,
+            overlay = overlay,
+            ks = response.string("ks"),
+            key = response.string("key"),
+            token = token,
+            chapterId = chapterId,
+        ) ?: return emptyList()
+        return MangaTekOverlay.parsePages(plain)
+    }
+
+    /**
+     * The reader's seeds rotate with each build of its bundle, so they are re-read only when the
+     * bundle address changes.
+     */
+    private suspend fun readerSeeds(document: Document): MangaTekSeeds.Seeds {
+        val bundleUrl = document.selectFirst("astro-island[component-url*=ChapterImageViewer]")
+            ?.absUrl("component-url")
+            ?.takeIf { it.isNotBlank() }
+            ?: throw SourceException(SourceFailure.PARSING, "The reader script is missing")
+        cachedSeeds?.takeIf { it.first == bundleUrl }?.let { return it.second }
+        val script = http.text(bundleUrl)
+        val seeds = MangaTekSeeds.extract(script)
+        cachedSeeds = bundleUrl to seeds
+        return seeds
+    }
+
+    /** The series page, reused for a few seconds across details, chapters and the latest lookup. */
+    private suspend fun seriesDocument(slug: String): Document {
+        val now = System.currentTimeMillis()
+        cachedSeries?.let { (cachedSlug, cachedAt, document) ->
+            if (cachedSlug == slug && now - cachedAt < SERIES_CACHE_MS) return document
+        }
+        val document = http.document("$baseUrl/manga/$slug")
+        cachedSeries = Triple(slug, now, document)
+        return document
+    }
+
+    private fun JsonElement.toReaderImage(): ReaderImage = when (this) {
+        is JsonPrimitive -> ReaderImage(url = content, pending = false, trap = false)
+        is JsonObject -> ReaderImage(
+            url = string("url").orEmpty(),
+            pending = (this["pending"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+            trap = (this["isTrap"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+        )
+        else -> ReaderImage("", pending = false, trap = false)
+    }
+
+    private fun JsonObject.flag(key: String): Boolean =
+        (this[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() == true
+
+    private fun slugOf(mangaId: String): String = mangaId.trim('/').substringAfterLast("/")
 
     override fun imageHeaders(): Map<String, String> = mapOf(
         "Referer" to "$baseUrl/",
@@ -269,17 +362,15 @@ class MangaTekSource : MangaSource {
         else -> "$baseUrl/$url"
     }
 
-    override fun webUrl(mangaId: String): String = "$baseUrl/manga/${mangaId.trim('/')}"
+    override fun webUrl(mangaId: String): String = "$baseUrl/manga/${slugOf(mangaId)}"
 
     /**
-     * Astro serialises props as `[{"title":[…]},…]` with two-element wrappers per value; the
-     * reader's props are unwrapped the same way the extension does it.
+     * Astro serialises props as two-element wrappers per value; the reader's props are unwrapped
+     * the same way the site's own reader does it.
      */
     private fun astroProp(document: Document, key: String): JsonObject? {
         val raw = document.selectFirst("[props*=$key]")?.attr("props") ?: return null
-        val element = runCatching {
-            SourceHttp.JSON.parseToJsonElement(raw)
-        }.getOrNull() ?: return null
+        val element = runCatching { SourceHttp.JSON.parseToJsonElement(raw) }.getOrNull() ?: return null
         return unwrap(element) as? JsonObject
     }
 
@@ -295,14 +386,9 @@ class MangaTekSource : MangaSource {
         else -> element
     }
 
-    private fun JsonObject.boolValue(key: String): Boolean =
-        (this[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: false
-
     private fun JsonObject.toManga(slug: String): SourceManga? {
         val title = string("title") ?: return null
-        val tags = array("Tags").orEmpty().mapNotNull { element ->
-            (element as? JsonObject)?.string("name")
-        }
+        val tags = array("Tags").orEmpty().mapNotNull { element -> element.obj()?.string("name") }
         val author = string("author")?.takeUnless { it.equals("unknown", true) }
         return SourceManga(
             id = slug,
@@ -319,22 +405,17 @@ class MangaTekSource : MangaSource {
                 else -> MangaStatus.UNKNOWN
             },
             author = author,
-            updatedAt = firstTextOrNull("updated_at"),
+            updatedAt = string("updated_at").toInstantMillis(),
         )
     }
-
-    private fun JsonObject.firstTextOrNull(key: String): Long? = string(key).toInstantMillis()
 
     private data class ReaderImage(val url: String, val pending: Boolean, val trap: Boolean)
 
     private companion object {
-        val DOM_LOGO = Regex("""(logo|favicon|avatar|icon|banner|sponsor)""", RegexOption.IGNORE_CASE)
-
-        /** Spinner and skeleton resources that are never a chapter page. */
-        val PLACEHOLDER_IMAGE = Regex(
-            """(placeholder|spinner|loading|blank|1x1|transparent)""",
-            RegexOption.IGNORE_CASE,
-        )
+        const val API_BASE = "https://api.mangatek.com"
+        const val PAGES_API = "$API_BASE/api/reader/pages"
+        const val UNLOCK_API = "$API_BASE/api/reader/unlock"
+        const val SERIES_CACHE_MS = 15_000L
 
         val CHAPTER_PATTERN = Regex(
             """(?:الفصل|فصل|Chapter|chapter|CH\.?|ch\.?)\s*#?\s*(\d+(?:\.\d+)?)""",
