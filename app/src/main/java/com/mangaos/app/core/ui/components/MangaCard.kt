@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +42,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Schedule
@@ -66,6 +68,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -173,6 +177,7 @@ fun MangaCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
+    selected: Boolean = false,
 ) {
     val shape = RoundedCornerShape(MangaCardMetrics.corner)
     val interaction = remember { MutableInteractionSource() }
@@ -181,16 +186,18 @@ fun MangaCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { this.selected = selected }
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .cardFrame(shape)
+            .cardFrame(shape, selected)
             .then(clickModifier(onClick, onLongClick, interaction)),
     ) {
         MangaCardCover(
             manga = manga,
             context = context,
+            selected = selected,
             badgeInset = MangaCardMetrics.badgeInset,
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,6 +227,7 @@ fun MangaListRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
+    selected: Boolean = false,
 ) {
     val shape = RoundedCornerShape(MangaCardMetrics.corner)
     val interaction = remember { MutableInteractionSource() }
@@ -228,11 +236,12 @@ fun MangaListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { this.selected = selected }
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .cardFrame(shape)
+            .cardFrame(shape, selected)
             .then(clickModifier(onClick, onLongClick, interaction))
             .padding(MangaCardMetrics.listPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -240,6 +249,7 @@ fun MangaListRow(
         MangaCardCover(
             manga = manga,
             context = context,
+            selected = selected,
             badgeInset = MangaCardMetrics.listBadgeInset,
             modifier = Modifier
                 .width(MangaCardMetrics.listCoverWidth)
@@ -265,11 +275,20 @@ fun MangaListRow(
  * the colour, the frame only holds the metadata, and no palette is hard-coded here.
  */
 @Composable
-private fun Modifier.cardFrame(shape: Shape): Modifier {
+private fun Modifier.cardFrame(shape: Shape, selected: Boolean = false): Modifier {
     val scheme = MaterialTheme.colorScheme
     return this
         .clip(shape)
         .background(scheme.surfaceContainerLow)
+        // A selected card gets one hairline of the theme accent: the size never changes, so the
+        // grid does not reflow when a selection starts.
+        .then(
+            if (selected) {
+                Modifier.border(2.dp, scheme.primary, shape)
+            } else {
+                Modifier
+            },
+        )
 }
 
 /* --------------------------------------------------------------------------------------- */
@@ -281,6 +300,7 @@ private fun Modifier.cardFrame(shape: Shape): Modifier {
 private fun MangaCardCover(
     manga: Manga,
     context: MangaCardContext,
+    selected: Boolean,
     badgeInset: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -339,6 +359,25 @@ private fun MangaCardCover(
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                 )
+            }
+        }
+        if (selected) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(badgeInset)
+                    .size(24.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
         }
     }
@@ -649,6 +688,7 @@ fun MangaGrid(
     gridState: LazyGridState = rememberLazyGridState(),
     onMangaLongClick: ((Manga) -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
+    selectedIds: Set<String> = emptySet(),
     footer: (@Composable () -> Unit)? = null,
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
@@ -672,6 +712,7 @@ fun MangaGrid(
                     onClick = { onMangaClick(manga) },
                     onLongClick = onMangaLongClick?.let { callback -> { callback(manga) } },
                     context = context,
+                    selected = manga.key in selectedIds,
                 )
                 caption?.let { slot ->
                     Spacer(Modifier.height(Spacing.xxs))
@@ -693,6 +734,7 @@ fun MangaList(
     listState: LazyListState = rememberLazyListState(),
     onMangaLongClick: ((Manga) -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
+    selectedIds: Set<String> = emptySet(),
     footer: (@Composable () -> Unit)? = null,
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
@@ -714,6 +756,7 @@ fun MangaList(
                     onClick = { onMangaClick(manga) },
                     onLongClick = onMangaLongClick?.let { callback -> { callback(manga) } },
                     context = context,
+                    selected = manga.key in selectedIds,
                 )
                 caption?.let { slot ->
                     Spacer(Modifier.height(Spacing.xxs))
@@ -744,6 +787,7 @@ fun MangaCollection(
     onMangaLongClick: ((Manga) -> Unit)? = null,
     gridState: LazyGridState = rememberLazyGridState(),
     listState: LazyListState = rememberLazyListState(),
+    selectedIds: Set<String> = emptySet(),
     footer: (@Composable () -> Unit)? = null,
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
@@ -785,6 +829,7 @@ fun MangaCollection(
                 gridState = gridState,
                 onMangaLongClick = onMangaLongClick,
                 context = context,
+                selectedIds = selectedIds,
                 footer = footer,
                 caption = caption,
             )
@@ -796,6 +841,7 @@ fun MangaCollection(
                 listState = listState,
                 onMangaLongClick = onMangaLongClick,
                 context = context,
+                selectedIds = selectedIds,
                 footer = footer,
                 caption = caption,
             )

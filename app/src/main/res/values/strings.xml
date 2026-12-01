@@ -608,4 +608,23 @@
     <string name="search_sort_latest">Recently updated</string>
     <string name="search_sort_rating">Highest rated</string>
     <string name="search_sort_added">Recently added</string>
+
+    <!-- Selection and download management -->
+    <string name="action_select_all">Select all</string>
+    <string name="action_pause_selected">Pause</string>
+    <string name="action_resume_selected">Resume</string>
+    <string name="library_remove_selected_title">Remove from library?</string>
+    <string name="library_remove_selected_message">%1$d works will be removed from your library.</string>
+    <string name="downloads_filter_active">Active</string>
+    <string name="downloads_filter_completed">Completed</string>
+    <string name="downloads_filter_failed">Failed</string>
+    <string name="downloads_filter_empty">No downloads match this filter</string>
+    <string name="detail_delete_selected_message">%1$d downloaded chapters will be removed from this device.</string>
+    <string name="downloads_storage_used">Downloaded data: %1$s</string>
+    <string name="downloads_delete_selected_title">Delete selected downloads?</string>
+    <string name="downloads_delete_selected_message">The downloaded files of %1$d tasks will be removed from this device, together with their local library entries.</string>
+    <string name="downloads_remove_selected_title">Remove selected tasks?</string>
+    <string name="downloads_remove_selected_message">Downloaded chapters stay in your local library. Only %1$d task records are removed.</string>
+    <string name="notifications_delete_selected_title">Delete selected notifications?</string>
+    <string name="notifications_delete_selected_message">%1$d notifications will be removed.</string>
 </resources>

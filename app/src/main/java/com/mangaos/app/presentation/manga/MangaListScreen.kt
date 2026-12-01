@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.SearchOff
@@ -21,6 +23,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +47,9 @@ import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
 import com.mangaos.app.core.ui.components.MangaSearchField
+import com.mangaos.app.core.ui.components.SelectionActionButton
+import com.mangaos.app.core.ui.components.SelectionBar
+import com.mangaos.app.core.ui.selection.rememberSelectionState
 import com.mangaos.app.core.util.SearchText
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.Manga
@@ -51,7 +57,6 @@ import com.mangaos.app.domain.model.MangaViewMode
 import com.mangaos.app.sources.core.SourceFilterOptions
 import com.mangaos.app.sources.core.SourceFilters
 import com.mangaos.app.presentation.common.GuestNeed
-import com.mangaos.app.presentation.common.LibraryToggleSheet
 import com.mangaos.app.presentation.common.LocalGuestGate
 import kotlinx.coroutines.launch
 
@@ -74,11 +79,38 @@ fun MangaListScreen(
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val filterOptions by viewModel.filterOptions.collectAsStateWithLifecycle()
 
-    var sheetManga by remember { mutableStateOf<Manga?>(null) }
+    val selection = rememberSelectionState()
     val snackbarHostState = LocalSnackbarHostState.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val guestGate = LocalGuestGate.current
+
+    val visibleMangas = when (val current = state) {
+        is UiState.Content -> current.data
+        else -> emptyList()
+    }
+    val visibleIds = visibleMangas.map { it.key }
+    // A new query or source can replace the results; the selection follows the visible list.
+    LaunchedEffect(visibleIds) { selection.retain(visibleIds) }
+
+    fun save(chosen: List<Manga>, add: Boolean) {
+        if (guestGate.isGuest) {
+            // Saved works live on the account, so a guest is asked for one first.
+            guestGate.require(GuestNeed.LIBRARY)
+            return
+        }
+        chosen.forEach { manga ->
+            val saved = manga.key in libraryIds
+            if (add && !saved) ServiceLocator.library.add(manga)
+            if (!add && saved) ServiceLocator.library.remove(manga.key)
+        }
+        selection.clear()
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                context.getString(if (add) R.string.library_added else R.string.library_removed),
+            )
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         MangaSearchField(
@@ -100,73 +132,83 @@ fun MangaListScreen(
             )
         }
 
-        when (val current = state) {
-            UiState.Loading -> if (viewMode == MangaViewMode.GRID) {
-                MangaGridSkeleton()
-            } else {
-                MangaListSkeleton()
-            }
-            UiState.Empty -> EmptyState(
-                icon = if (sources.isEmpty()) Icons.Outlined.Extension else Icons.Outlined.MenuBook,
-                title = stringResource(
-                    if (sources.isEmpty()) R.string.state_no_source_title else R.string.state_empty_title,
-                ),
-                actionLabel = if (sources.isEmpty()) stringResource(R.string.state_no_source_action) else null,
-                onAction = if (sources.isEmpty()) onOpenSources else null,
-            )
-            is UiState.Error -> EmptyState(
-                icon = Icons.Outlined.MenuBook,
-                title = stringResource(R.string.state_source_unavailable),
-                actionLabel = stringResource(R.string.state_error_retry),
-                onAction = viewModel::load,
-            )
-            is UiState.Content -> {
-                val visible = current.data
-                if (visible.isEmpty()) {
-                    EmptyState(
-                        icon = Icons.Outlined.SearchOff,
-                        title = stringResource(R.string.search_no_results),
-                    )
+        Box(modifier = Modifier.weight(1f)) {
+            when (val current = state) {
+                UiState.Loading -> if (viewMode == MangaViewMode.GRID) {
+                    MangaGridSkeleton()
                 } else {
-                    MangaCollection(
-                        mangas = visible,
-                        viewMode = viewMode,
-                        onMangaClick = onMangaClick,
-                        onMangaLongClick = { sheetManga = it },
-                        gridState = gridState,
-                        listState = listState,
-                        context = if (searchActive) {
-                            MangaCardContext.SEARCH
-                        } else {
-                            MangaCardContext.CATALOG
-                        },
-                    )
+                    MangaListSkeleton()
                 }
-            }
-        }
-    }
-
-    sheetManga?.let { manga ->
-        LibraryToggleSheet(
-            manga = manga,
-            isInLibrary = manga.key in libraryIds,
-            onToggle = {
-                sheetManga = null
-                if (guestGate.isGuest) {
-                    // Saved works live on the account, so a guest is asked for one first.
-                    guestGate.require(GuestNeed.LIBRARY)
-                } else {
-                    val added = manga.key !in libraryIds
-                    ServiceLocator.library.toggle(manga)
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.getString(if (added) R.string.library_added else R.string.library_removed),
+                UiState.Empty -> EmptyState(
+                    icon = if (sources.isEmpty()) Icons.Outlined.Extension else Icons.Outlined.MenuBook,
+                    title = stringResource(
+                        if (sources.isEmpty()) R.string.state_no_source_title else R.string.state_empty_title,
+                    ),
+                    actionLabel = if (sources.isEmpty()) stringResource(R.string.state_no_source_action) else null,
+                    onAction = if (sources.isEmpty()) onOpenSources else null,
+                )
+                is UiState.Error -> EmptyState(
+                    icon = Icons.Outlined.MenuBook,
+                    title = stringResource(R.string.state_source_unavailable),
+                    actionLabel = stringResource(R.string.state_error_retry),
+                    onAction = viewModel::load,
+                )
+                is UiState.Content -> {
+                    val visible = current.data
+                    if (visible.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Outlined.SearchOff,
+                            title = stringResource(R.string.search_no_results),
+                        )
+                    } else {
+                        MangaCollection(
+                            mangas = visible,
+                            viewMode = viewMode,
+                            onMangaClick = { manga ->
+                                if (selection.active) selection.toggle(manga.key) else onMangaClick(manga)
+                            },
+                            onMangaLongClick = { manga ->
+                                if (selection.active) selection.toggle(manga.key) else selection.start(manga.key)
+                            },
+                            gridState = gridState,
+                            listState = listState,
+                            context = if (searchActive) {
+                                MangaCardContext.SEARCH
+                            } else {
+                                MangaCardContext.CATALOG
+                            },
+                            selectedIds = selection.ids,
                         )
                     }
                 }
-            },
-            onDismiss = { sheetManga = null },
-        )
+            }
+        }
+
+        if (selection.active) {
+            val chosen = visibleMangas.filter { selection.contains(it.key) }
+            SelectionBar(
+                selectedCount = selection.count,
+                allSelected = selection.allSelected(visibleIds),
+                onToggleSelectAll = {
+                    if (selection.allSelected(visibleIds)) selection.clear()
+                    else selection.selectAll(visibleIds)
+                },
+                onClear = { selection.clear() },
+            ) {
+                SelectionActionButton(
+                    icon = Icons.Outlined.BookmarkAdd,
+                    labelRes = R.string.action_add_to_library,
+                    enabled = chosen.any { it.key !in libraryIds },
+                    onClick = { save(chosen, add = true) },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.BookmarkRemove,
+                    labelRes = R.string.action_remove_from_library,
+                    enabled = chosen.any { it.key in libraryIds },
+                    onClick = { save(chosen, add = false) },
+                )
+            }
+        }
     }
 }
 

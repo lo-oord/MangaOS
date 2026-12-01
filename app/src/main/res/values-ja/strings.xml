@@ -482,4 +482,23 @@
     <string name="delete_need_password">先にパスワードを設定してください。</string>
     <string name="delete_in_progress">削除中…</string>
     <string name="notif_channel_updates">MangaOS の更新</string>
+
+    <!-- 選択とダウンロード管理 -->
+    <string name="action_select_all">すべて選択</string>
+    <string name="action_pause_selected">一時停止</string>
+    <string name="action_resume_selected">再開</string>
+    <string name="library_remove_selected_title">ライブラリから削除しますか？</string>
+    <string name="library_remove_selected_message">%1$d 件の作品をライブラリから削除します。</string>
+    <string name="downloads_filter_active">進行中</string>
+    <string name="downloads_filter_completed">完了</string>
+    <string name="downloads_filter_failed">失敗</string>
+    <string name="downloads_filter_empty">このフィルターに一致するダウンロードはありません</string>
+    <string name="detail_delete_selected_message">%1$d 件のダウンロード済みの章をこの端末から削除します。</string>
+    <string name="downloads_storage_used">ダウンロード済みデータ: %1$s</string>
+    <string name="downloads_delete_selected_title">選択したダウンロードを削除しますか？</string>
+    <string name="downloads_delete_selected_message">%1$d 件のダウンロードファイルとローカルライブラリの記録をこの端末から削除します。</string>
+    <string name="downloads_remove_selected_title">選択したタスクを削除しますか？</string>
+    <string name="downloads_remove_selected_message">ダウンロード済みの章はローカルライブラリに残ります。%1$d 件のタスク記録だけを削除します。</string>
+    <string name="notifications_delete_selected_title">選択した通知を削除しますか？</string>
+    <string name="notifications_delete_selected_message">%1$d 件の通知を削除します。</string>
 </resources>

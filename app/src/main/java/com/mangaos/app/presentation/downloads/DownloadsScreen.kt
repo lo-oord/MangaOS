@@ -2,7 +2,10 @@ package com.mangaos.app.presentation.downloads
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -50,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +76,9 @@ import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.AppIconButton
 import com.mangaos.app.core.ui.components.CoverImage
 import com.mangaos.app.core.ui.components.EmptyState
+import com.mangaos.app.core.ui.components.SelectionActionButton
+import com.mangaos.app.core.ui.components.SelectionBar
+import com.mangaos.app.core.ui.selection.rememberSelectionState
 import com.mangaos.app.core.util.formatBytes
 import com.mangaos.app.core.util.formatPercent
 import com.mangaos.app.data.download.LocalDownloadRepository
@@ -93,32 +101,144 @@ fun DownloadsScreen(
     var pendingDeleteFiles by remember { mutableStateOf<Download?>(null) }
     var pendingRemoveRecord by remember { mutableStateOf<Download?>(null) }
     var pendingDeleteChapter by remember { mutableStateOf<Pair<Download, DownloadChapter>?>(null) }
+    var pendingBulkDelete by remember { mutableStateOf(false) }
+    var pendingBulkRemove by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
+    val selection = rememberSelectionState()
+
+    val visible = downloads.matching(filter)
+    val visibleIds = visible.map { it.id }
+    val chosen = visible.filter { selection.contains(it.id) }
+
+    // A filter change or a finished task can remove rows; the selection follows the screen.
+    LaunchedEffect(visibleIds) { selection.retain(visibleIds) }
+
     Column(modifier = modifier.fillMaxSize()) {
-        when {
-            downloads.isEmpty() -> EmptyState(
-                icon = Icons.Outlined.Download,
-                title = stringResource(R.string.downloads_empty_title),
+        if (downloads.isNotEmpty()) {
+            Text(
+                text = appString(
+                    R.string.downloads_storage_used,
+                    formatBytes(downloads.sumOf { it.downloadedBytes }),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs),
             )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screen),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                items(items = downloads, key = { it.id }) { task ->
-                    DownloadCard(
-                        task = task,
-                        onPause = { viewModel.pause(task.id) },
-                        onResume = { viewModel.resume(task.id) },
-                        onCancel = { viewModel.cancel(task.id) },
-                        onRetry = { viewModel.retry(task.id) },
-                        onOpenWork = { onOpenWork(task.manga.sourceId, task.manga.id) },
-                        onRemoveRecord = { pendingRemoveRecord = task },
-                        onDeleteFiles = { pendingDeleteFiles = task },
-                        onDeleteChapter = { chapter ->
-                            pendingDeleteChapter = task to chapter
+                DownloadFilter.entries.forEach { choice ->
+                    FilterChip(
+                        selected = filter == choice,
+                        onClick = {
+                            filter = choice
+                            selection.clear()
+                        },
+                        label = { Text(stringResource(choice.labelRes)) },
+                        leadingIcon = if (filter == choice) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
                         },
                     )
                 }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when {
+                downloads.isEmpty() -> EmptyState(
+                    icon = Icons.Outlined.Download,
+                    title = stringResource(R.string.downloads_empty_title),
+                )
+                visible.isEmpty() -> EmptyState(
+                    icon = Icons.Outlined.Download,
+                    title = stringResource(R.string.downloads_filter_empty),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    items(items = visible, key = { it.id }) { task ->
+                        DownloadCard(
+                            task = task,
+                            selectionActive = selection.active,
+                            selected = selection.contains(task.id),
+                            onToggleSelect = { selection.toggle(task.id) },
+                            onStartSelection = { selection.start(task.id) },
+                            onPause = { viewModel.pause(task.id) },
+                            onResume = { viewModel.resume(task.id) },
+                            onCancel = { viewModel.cancel(task.id) },
+                            onRetry = { viewModel.retry(task.id) },
+                            onOpenWork = { onOpenWork(task.manga.sourceId, task.manga.id) },
+                            onRemoveRecord = { pendingRemoveRecord = task },
+                            onDeleteFiles = { pendingDeleteFiles = task },
+                            onDeleteChapter = { chapter ->
+                                pendingDeleteChapter = task to chapter
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selection.active) {
+            SelectionBar(
+                selectedCount = selection.count,
+                allSelected = selection.allSelected(visibleIds),
+                onToggleSelectAll = {
+                    if (selection.allSelected(visibleIds)) selection.clear()
+                    else selection.selectAll(visibleIds)
+                },
+                onClear = { selection.clear() },
+            ) {
+                SelectionActionButton(
+                    icon = Icons.Outlined.Pause,
+                    labelRes = R.string.action_pause_selected,
+                    enabled = chosen.any { it.canPause },
+                    onClick = { viewModel.pause(chosen.filter { it.canPause }.map { it.id }) },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.PlayArrow,
+                    labelRes = R.string.action_resume_selected,
+                    enabled = chosen.any { it.canResume },
+                    onClick = { viewModel.resume(chosen.filter { it.canResume }.map { it.id }) },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.Refresh,
+                    labelRes = R.string.action_retry_selected,
+                    enabled = chosen.any { it.canRetry },
+                    onClick = { viewModel.retry(chosen.filter { it.canRetry }.map { it.id }) },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.Close,
+                    labelRes = R.string.action_cancel_selected,
+                    enabled = chosen.any { it.canCancel },
+                    onClick = { viewModel.cancel(chosen.filter { it.canCancel }.map { it.id }) },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.DeleteOutline,
+                    labelRes = R.string.action_delete_selected,
+                    enabled = chosen.any { it.hasLocalFiles },
+                    onClick = { pendingBulkDelete = true },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.DeleteSweep,
+                    labelRes = R.string.downloads_remove_record,
+                    enabled = chosen.any { !it.isActive },
+                    onClick = { pendingBulkRemove = true },
+                )
             }
         }
     }
@@ -166,11 +286,59 @@ fun DownloadsScreen(
             onDismiss = { pendingDeleteChapter = null },
         )
     }
+
+    if (pendingBulkDelete) {
+        val ids = chosen.filter { it.hasLocalFiles }.map { it.id }
+        AppDialog(
+            title = stringResource(R.string.downloads_delete_selected_title),
+            message = appString(R.string.downloads_delete_selected_message, ids.size),
+            confirmLabel = stringResource(R.string.action_delete),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteLocal(ids)
+                selection.clear()
+                pendingBulkDelete = false
+            },
+            onDismiss = { pendingBulkDelete = false },
+        )
+    }
+
+    if (pendingBulkRemove) {
+        val ids = chosen.filter { !it.isActive }.map { it.id }
+        AppDialog(
+            title = stringResource(R.string.downloads_remove_selected_title),
+            message = appString(R.string.downloads_remove_selected_message, ids.size),
+            confirmLabel = stringResource(R.string.downloads_remove_record),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                viewModel.removeRecords(ids)
+                selection.clear()
+                pendingBulkRemove = false
+            },
+            onDismiss = { pendingBulkRemove = false },
+        )
+    }
 }
 
+/** The filter labels live with the screen so the view model stays free of resources. */
+private val DownloadFilter.labelRes: Int
+    get() = when (this) {
+        DownloadFilter.ALL -> R.string.settings_filter_all
+        DownloadFilter.ACTIVE -> R.string.downloads_filter_active
+        DownloadFilter.COMPLETED -> R.string.downloads_filter_completed
+        DownloadFilter.FAILED -> R.string.downloads_filter_failed
+    }
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadCard(
     task: Download,
+    selectionActive: Boolean,
+    selected: Boolean,
+    onToggleSelect: () -> Unit,
+    onStartSelection: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -182,20 +350,35 @@ private fun DownloadCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var expanded by remember(task.id) { mutableStateOf(false) }
-    val hasLocalFiles = task.chapters.any { it.state == DownloadChapterState.COMPLETED }
-    val active = task.state == DownloadState.QUEUED ||
-        task.state == DownloadState.DOWNLOADING ||
-        task.state == DownloadState.PAUSED
+    val hasLocalFiles = task.hasLocalFiles
+    val active = task.isActive
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = glassPanelFill(),
-        border = glassPanelBorder(),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+        } else {
+            glassPanelFill()
+        },
+        border = if (selected) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            glassPanelBorder()
+        },
         modifier = Modifier
             .fillMaxWidth()
             // A finished download opens its local copy; nothing else on the card navigates.
             .then(
-                if (hasLocalFiles) Modifier.clickable(onClick = onOpenWork) else Modifier,
+                if (selectionActive || hasLocalFiles) {
+                    Modifier.combinedClickable(
+                        onClick = {
+                            if (selectionActive) onToggleSelect() else onOpenWork()
+                        },
+                        onLongClick = onStartSelection,
+                    )
+                } else {
+                    Modifier
+                },
             )
             .animateContentSize(),
     ) {

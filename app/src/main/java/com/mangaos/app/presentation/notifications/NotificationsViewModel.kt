@@ -14,4 +14,7 @@ class NotificationsViewModel : ViewModel() {
     fun markAllRead() = repository.markAllRead()
     fun delete(id: String) = repository.delete(id)
     fun deleteAll() = repository.deleteAll()
+
+    fun markRead(ids: Collection<String>) = ids.forEach(repository::markRead)
+    fun delete(ids: Collection<String>) = ids.forEach(repository::delete)
 }

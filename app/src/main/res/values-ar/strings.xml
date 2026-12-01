@@ -584,4 +584,23 @@
     <string name="detail_open_source_page">فتح صفحة العمل</string>
     <string name="detail_link_copied">تم نسخ الرابط</string>
     <string name="detail_link_unavailable">لا يوجد عنوان مصدر لهذا العمل</string>
+
+    <!-- التحديد وإدارة التنزيلات -->
+    <string name="action_select_all">تحديد الكل</string>
+    <string name="action_pause_selected">إيقاف مؤقت</string>
+    <string name="action_resume_selected">استئناف</string>
+    <string name="library_remove_selected_title">إزالة من المكتبة؟</string>
+    <string name="library_remove_selected_message">ستُزال %1$d أعمال من مكتبتك.</string>
+    <string name="downloads_filter_active">النشطة</string>
+    <string name="downloads_filter_completed">المكتملة</string>
+    <string name="downloads_filter_failed">الفاشلة</string>
+    <string name="downloads_filter_empty">لا توجد تنزيلات تطابق هذا التصفية</string>
+    <string name="detail_delete_selected_message">ستُحذف %1$d فصول منزّلة من هذا الجهاز.</string>
+    <string name="downloads_storage_used">البيانات المنزّلة: %1$s</string>
+    <string name="downloads_delete_selected_title">حذف التنزيلات المحددة؟</string>
+    <string name="downloads_delete_selected_message">ستُحذف ملفات %1$d تنزيلًا من هذا الجهاز مع مدخلاتها في المكتبة المحلية.</string>
+    <string name="downloads_remove_selected_title">إزالة المهام المحددة؟</string>
+    <string name="downloads_remove_selected_message">تبقى الفصول المنزّلة في مكتبتك المحلية. تُزال سجلات %1$d مهمة فقط.</string>
+    <string name="notifications_delete_selected_title">حذف الإشعارات المحددة؟</string>
+    <string name="notifications_delete_selected_message">ستُحذف %1$d إشعارًا.</string>
 </resources>

@@ -118,11 +118,15 @@ import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassPanelBorder
 import com.mangaos.app.core.designsystem.glassPanelFill
+import com.mangaos.app.core.ui.selection.rememberSelectionState
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.components.AppBottomSheet
+import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.AppIconButton
 import com.mangaos.app.core.ui.components.CoverImage
+import com.mangaos.app.core.ui.components.SelectionActionButton
+import com.mangaos.app.core.ui.components.SelectionBar
 import com.mangaos.app.core.ui.components.ShimmerBlock
 import com.mangaos.app.core.ui.components.mangaStatusColor
 import com.mangaos.app.core.ui.components.mangaStatusLabel
@@ -219,9 +223,9 @@ private fun DetailContent(
 
     var menuOpen by remember { mutableStateOf(false) }
     var descriptionExpanded by remember { mutableStateOf(false) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val selection = rememberSelectionState()
     var actionChapter by remember { mutableStateOf<Chapter?>(null) }
+    var pendingBulkDelete by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     val resumeChapter = progress?.let { saved ->
         state.chapters.firstOrNull { it.id == saved.chapterId }
             ?: state.chapters.firstOrNull { it.number == saved.chapterNumber }
@@ -238,6 +242,8 @@ private fun DetailContent(
         }
     }
     val visibleChapters = state.chapters
+    // A refresh can drop chapters; the selection follows what is actually on screen.
+    LaunchedEffect(state.chapters) { selection.retain(state.chapters.map { it.id }) }
     val readCount = remember(state.chapters, readChapters, manga.key) {
         state.chapters.count { readChapterKey(manga.key, it.id) in readChapters }
     }
@@ -319,13 +325,10 @@ private fun DetailContent(
                     count = state.chapters.size,
                     readCount = readCount,
                     downloadedCount = downloadedCount,
-                    selectionMode = selectionMode,
-                    selectedCount = selectedIds.size,
+                    selectionMode = selection.active,
+                    selectedCount = selection.count,
                     onToggleSort = viewModel::toggleSort,
-                    onToggleSelection = {
-                        selectionMode = !selectionMode
-                        if (!selectionMode) selectedIds = emptySet()
-                    },
+                    onToggleSelection = { selection.clear() },
                 )
             }
 
@@ -382,26 +385,15 @@ private fun DetailContent(
                                 holdsReadingPosition = resumeChapter?.id == chapter.id,
                             ),
                             downloadChapter = pair?.second,
-                            selectionMode = selectionMode,
-                            selected = chapter.id in selectedIds,
+                            selectionMode = selection.active,
+                            selected = selection.contains(chapter.id),
                             onClick = {
-                                if (selectionMode) {
-                                    selectedIds = if (chapter.id in selectedIds) {
-                                        selectedIds - chapter.id
-                                    } else {
-                                        selectedIds + chapter.id
-                                    }
-                                } else {
-                                    onOpenChapter(chapter)
-                                }
+                                if (selection.active) selection.toggle(chapter.id)
+                                else onOpenChapter(chapter)
                             },
                             onLongClick = {
-                                if (!selectionMode) selectionMode = true
-                                selectedIds = if (chapter.id in selectedIds) {
-                                    selectedIds - chapter.id
-                                } else {
-                                    selectedIds + chapter.id
-                                }
+                                if (selection.active) selection.toggle(chapter.id)
+                                else selection.start(chapter.id)
                             },
                             onMoreClick = { actionChapter = chapter },
                             onReadToggleClick = {
@@ -454,90 +446,97 @@ private fun DetailContent(
         )
 
         AnimatedVisibility(
-            visible = selectionMode,
+            visible = selection.active,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp, start = Spacing.md, end = Spacing.md),
         ) {
-            val chosen = state.chapters.filter { it.id in selectedIds }
+            val chosen = state.chapters.filter { selection.contains(it.id) }
             val chosenStates = chosen.mapNotNull { chapter ->
                 downloads.findChapter(manga.key, chapter.id)?.second?.state
             }
-            SelectionActions(
-                selectedCount = selectedIds.size,
-                allSelected = visibleChapters.isNotEmpty() &&
-                    visibleChapters.all { it.id in selectedIds },
-                canDownload = chosen.any { chapter ->
-                    downloads.findChapter(manga.key, chapter.id) == null
+            val allIds = visibleChapters.map { it.id }
+            SelectionBar(
+                selectedCount = selection.count,
+                allSelected = selection.allSelected(allIds),
+                onToggleSelectAll = {
+                    if (selection.allSelected(allIds)) selection.clear()
+                    else selection.selectAll(allIds)
                 },
-                canRetry = chosenStates.any {
-                    it == DownloadChapterState.FAILED ||
-                        it == DownloadChapterState.CANCELLED
-                },
-                canCancel = chosenStates.any {
-                    it == DownloadChapterState.QUEUED ||
-                        it == DownloadChapterState.DOWNLOADING ||
-                        it == DownloadChapterState.PAUSED
-                },
-                canDelete = chosen.any { it.id in downloadedChapterIds },
-                onRetry = {
-                    chosen.mapNotNull { downloads.findChapter(manga.key, it.id)?.first }
-                        .distinctBy { it.id }
-                        .forEach { ServiceLocator.downloads.retry(it.id) }
-                },
-                onCancel = {
-                    chosen.mapNotNull { downloads.findChapter(manga.key, it.id)?.first }
-                        .distinctBy { it.id }
-                        .forEach { ServiceLocator.downloads.cancel(it.id) }
-                },
-                onMarkUnread = {
-                    chosen.forEach { chapter ->
-                        ServiceLocator.library.markChapterUnread(manga.key, chapter.id)
-                    }
-                    selectionMode = false
-                    selectedIds = emptySet()
-                },
-                onSelectAll = {
-                    val allChosen = visibleChapters.isNotEmpty() &&
-                        visibleChapters.all { it.id in selectedIds }
-                    selectedIds = if (allChosen) {
-                        emptySet()
-                    } else {
-                        selectedIds + visibleChapters.map { it.id }
-                    }
-                },
-                onDownload = {
-                    ServiceLocator.downloads.enqueue(manga, chosen)
-                    selectionMode = false
-                    selectedIds = emptySet()
-                    scope.launch {
-                        snackbar.showSnackbar(context.getString(R.string.detail_download_queued))
-                    }
-                },
-                onDelete = {
-                    chosen.forEach { chapter ->
-                        ServiceLocator.downloads.deleteLocalChapter(manga.key, chapter.id)
-                    }
-                    selectionMode = false
-                    selectedIds = emptySet()
-                    scope.launch {
-                        snackbar.showSnackbar(context.getString(R.string.storage_deleted))
-                    }
-                },
-                onMarkRead = {
-                    chosen.forEach { chapter ->
-                        ServiceLocator.library.markChapterRead(manga.key, chapter.id)
-                    }
-                    selectionMode = false
-                    selectedIds = emptySet()
-                },
-                onClear = {
-                    selectedIds = emptySet()
-                    selectionMode = false
-                },
-            )
+                onClear = { selection.clear() },
+            ) {
+                SelectionActionButton(
+                    icon = Icons.Outlined.Download,
+                    labelRes = R.string.action_download_selected,
+                    enabled = chosen.any { chapter ->
+                        downloads.findChapter(manga.key, chapter.id) == null
+                    },
+                    onClick = {
+                        ServiceLocator.downloads.enqueue(manga, chosen)
+                        selection.clear()
+                        scope.launch {
+                            snackbar.showSnackbar(context.getString(R.string.detail_download_queued))
+                        }
+                    },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.Refresh,
+                    labelRes = R.string.action_retry_selected,
+                    enabled = chosenStates.any {
+                        it == DownloadChapterState.FAILED ||
+                            it == DownloadChapterState.CANCELLED
+                    },
+                    onClick = {
+                        chosen.mapNotNull { downloads.findChapter(manga.key, it.id)?.first }
+                            .distinctBy { it.id }
+                            .forEach { ServiceLocator.downloads.retry(it.id) }
+                    },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.Close,
+                    labelRes = R.string.action_cancel_selected,
+                    enabled = chosenStates.any {
+                        it == DownloadChapterState.QUEUED ||
+                            it == DownloadChapterState.DOWNLOADING ||
+                            it == DownloadChapterState.PAUSED
+                    },
+                    onClick = {
+                        chosen.mapNotNull { downloads.findChapter(manga.key, it.id)?.first }
+                            .distinctBy { it.id }
+                            .forEach { ServiceLocator.downloads.cancel(it.id) }
+                    },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.DeleteOutline,
+                    labelRes = R.string.action_delete_selected,
+                    enabled = chosen.any { it.id in downloadedChapterIds },
+                    onClick = { pendingBulkDelete = chosen },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.CheckCircle,
+                    labelRes = R.string.action_mark_selected_read,
+                    enabled = chosen.isNotEmpty(),
+                    onClick = {
+                        chosen.forEach { chapter ->
+                            ServiceLocator.library.markChapterRead(manga.key, chapter.id)
+                        }
+                        selection.clear()
+                    },
+                )
+                SelectionActionButton(
+                    icon = Icons.Outlined.VisibilityOff,
+                    labelRes = R.string.action_mark_selected_unread,
+                    enabled = chosen.isNotEmpty(),
+                    onClick = {
+                        chosen.forEach { chapter ->
+                            ServiceLocator.library.markChapterUnread(manga.key, chapter.id)
+                        }
+                        selection.clear()
+                    },
+                )
+            }
         }
 
     }
@@ -557,8 +556,7 @@ private fun DetailContent(
             },
             onSelect = {
                 actionChapter = null
-                selectionMode = true
-                selectedIds = selectedIds + chapter.id
+                selection.select(chapter.id)
             },
             onDownload = {
                 actionChapter = null
@@ -571,6 +569,28 @@ private fun DetailContent(
                     snackbar.showSnackbar(context.getString(R.string.storage_deleted))
                 }
             },
+        )
+    }
+
+    if (pendingBulkDelete.isNotEmpty()) {
+        val chapters = pendingBulkDelete
+        AppDialog(
+            title = stringResource(R.string.downloads_delete_selected_title),
+            message = appString(R.string.detail_delete_selected_message, chapters.size),
+            confirmLabel = stringResource(R.string.action_delete),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                chapters.forEach { chapter ->
+                    ServiceLocator.downloads.deleteLocalChapter(manga.key, chapter.id)
+                }
+                pendingBulkDelete = emptyList()
+                selection.clear()
+                scope.launch {
+                    snackbar.showSnackbar(context.getString(R.string.storage_deleted))
+                }
+            },
+            onDismiss = { pendingBulkDelete = emptyList() },
         )
     }
 }
@@ -1160,119 +1180,6 @@ private fun ChapterSectionHeader(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SelectionActions(
-    selectedCount: Int,
-    allSelected: Boolean,
-    canDownload: Boolean,
-    canRetry: Boolean,
-    canCancel: Boolean,
-    canDelete: Boolean,
-    onSelectAll: () -> Unit,
-    onDownload: () -> Unit,
-    onRetry: () -> Unit,
-    onCancel: () -> Unit,
-    onDelete: () -> Unit,
-    onMarkRead: () -> Unit,
-    onMarkUnread: () -> Unit,
-    onClear: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.screen, vertical = Spacing.xs),
-        shape = RoundedCornerShape(12.dp),
-        color = glassPanelFill(),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = allSelected, onCheckedChange = { onSelectAll() })
-                Text(
-                    text = stringResource(R.string.selected_count, selectedCount),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onClear) {
-                    Text(stringResource(R.string.action_clear_selection))
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = Spacing.xs),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SelectionAction(
-                    icon = Icons.Outlined.Download,
-                    labelRes = R.string.action_download_selected,
-                    enabled = selectedCount > 0 && canDownload,
-                    onClick = onDownload,
-                )
-                SelectionAction(
-                    icon = Icons.Outlined.Refresh,
-                    labelRes = R.string.action_retry_selected,
-                    enabled = canRetry,
-                    onClick = onRetry,
-                )
-                SelectionAction(
-                    icon = Icons.Outlined.Close,
-                    labelRes = R.string.action_cancel_selected,
-                    enabled = canCancel,
-                    onClick = onCancel,
-                )
-                SelectionAction(
-                    icon = Icons.Outlined.DeleteOutline,
-                    labelRes = R.string.action_delete_selected,
-                    enabled = canDelete,
-                    onClick = onDelete,
-                )
-                SelectionAction(
-                    icon = Icons.Outlined.CheckCircle,
-                    labelRes = R.string.action_mark_selected_read,
-                    enabled = selectedCount > 0,
-                    onClick = onMarkRead,
-                )
-                SelectionAction(
-                    icon = Icons.Outlined.VisibilityOff,
-                    labelRes = R.string.action_mark_selected_unread,
-                    enabled = selectedCount > 0,
-                    onClick = onMarkUnread,
-                )
-            }
-        }
-    }
-}
-
-/** One action in the selection bar, as a round bubble with its icon only. */
-@Composable
-private fun SelectionAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    labelRes: Int,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = CircleShape,
-        color = if (enabled) scheme.surfaceContainerHighest else scheme.surfaceContainerLow,
-        contentColor = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.35f),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = stringResource(labelRes),
-                modifier = Modifier.size(19.dp),
-            )
         }
     }
 }
