@@ -44,6 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Devices
 import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.AppIcon
 import com.mangaos.app.core.designsystem.GlassSurface
@@ -88,6 +91,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
+    onOpenDevices: () -> Unit = {},
     viewModel: ProfileViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -318,6 +322,15 @@ fun ProfileScreen(
                         }
                     },
                 )
+                state.account?.createdAt?.takeIf { created -> created > 0L }?.let { created ->
+                    SettingsRow(
+                        icon = Icons.Outlined.CalendarMonth,
+                        title = stringResource(
+                            R.string.profile_joined_label,
+                            joinedDate(context, created),
+                        ),
+                    )
+                }
                 SettingsRow(
                     icon = MangaOsIcons.cloud,
                     title = stringResource(R.string.profile_sync_row),
@@ -353,6 +366,12 @@ fun ProfileScreen(
 
         item {
             ProfileCard {
+                // Directly above signing out, as the account's own device manager.
+                SettingsRow(
+                    icon = Icons.Outlined.Devices,
+                    title = stringResource(R.string.profile_devices_row),
+                    onClick = onOpenDevices,
+                )
                 SettingsRow(
                     icon = MangaOsIcons.logout,
                     title = stringResource(R.string.action_sign_out),
@@ -996,4 +1015,14 @@ private fun DeleteAccountDialog(
             )
         }
     }
+}
+
+/**
+ * The real creation time of the account, formatted for the active language. It comes from the
+ * account document and is never derived from a sign-in.
+ */
+private fun joinedDate(context: Context, millis: Long): String {
+    val locale = context.resources.configuration.locales[0]
+    return java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale)
+        .format(java.util.Date(millis))
 }

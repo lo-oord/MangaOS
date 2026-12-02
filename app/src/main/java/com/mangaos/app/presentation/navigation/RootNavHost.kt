@@ -25,7 +25,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.Spacing
+import com.mangaos.app.core.designsystem.MangaOsIcons
+import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.AppLogo
+import com.mangaos.app.data.firebase.SessionRevocation
 import com.mangaos.app.data.firebase.SessionStage
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.SessionType
@@ -81,6 +84,9 @@ fun RootNavHost(modifier: Modifier = Modifier) {
         )
     }
     val stage = account.stage(guestSession)
+    // A session ended from another device: the app has already signed out, and this notice is
+    // the only thing left to acknowledge.
+    val sessionRevoked by SessionRevocation.forced.collectAsStateWithLifecycle()
 
     // The wizard is answered once and never asked again; signing out restarts neither.
     val needsOnboarding = !onboardingCompleted && !onboardingDone
@@ -114,6 +120,17 @@ fun RootNavHost(modifier: Modifier = Modifier) {
                 SessionStage.GUEST, SessionStage.READY -> MainScaffold(
                     profile = profile,
                     unreadNotifications = unreadNotifications,
+                )
+            }
+
+            if (sessionRevoked) {
+                AppDialog(
+                    title = stringResource(R.string.session_revoked_title),
+                    message = stringResource(R.string.session_revoked_message),
+                    confirmLabel = stringResource(R.string.action_done),
+                    onConfirm = SessionRevocation::acknowledge,
+                    onDismiss = SessionRevocation::acknowledge,
+                    icon = MangaOsIcons.error,
                 )
             }
         }

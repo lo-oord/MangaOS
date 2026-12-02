@@ -86,6 +86,10 @@ object ServiceLocator {
     lateinit var account: AccountSession
         private set
 
+    /** This installation's own session and every session of the signed-in account. */
+    lateinit var devices: com.mangaos.app.data.firebase.DeviceRegistry
+        private set
+
     private var sessionUid: String? = null
     private var messagingToken: String? = null
 
@@ -119,6 +123,7 @@ object ServiceLocator {
         )
 
         accounts = AccountRepository()
+        devices = com.mangaos.app.data.firebase.DeviceRegistry(appContext)
         cloudSync = CloudSync(dataStore, appScope, clientId = installId())
         account = AccountSession(
             scope = appScope,
@@ -132,6 +137,7 @@ object ServiceLocator {
             },
             registerDevice = { uid -> registerMessagingTokenFor(uid) },
             clearDevice = { clearMessagingToken() },
+            devices = devices,
         )
         account.start()
 

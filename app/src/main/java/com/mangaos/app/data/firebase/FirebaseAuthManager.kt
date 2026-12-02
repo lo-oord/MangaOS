@@ -94,6 +94,12 @@ object FirebaseAuthManager {
         current.updatePassword(newPassword).awaitUnit()
     }
 
+    /** Proves ownership again for a Google-only account, with a fresh Google credential. */
+    suspend fun reauthenticateWithGoogle(idToken: String) = authorized {
+        val current = auth.currentUser ?: throw AuthFailure(AuthReason.NOT_CONFIGURED)
+        current.reauthenticate(GoogleAuthProvider.getCredential(idToken, null)).awaitUnit()
+    }
+
     /** Proves the password again before a sensitive operation; required by Firebase. */
     suspend fun reauthenticate(password: String) = authorized {
         val current = auth.currentUser ?: throw AuthFailure(AuthReason.NOT_CONFIGURED)

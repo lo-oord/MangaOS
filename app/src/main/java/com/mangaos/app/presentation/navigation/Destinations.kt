@@ -24,6 +24,7 @@ object Routes {
 
     const val NOTIFICATIONS = "notifications"
     const val PROFILE = "profile"
+    const val DEVICES = "devices"
     const val PRIVACY = "privacy"
     const val TERMS = "terms"
     const val SOURCES = "sources"

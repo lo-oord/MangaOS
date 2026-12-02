@@ -27,6 +27,7 @@ class AccountSession(
     private val scheduleWork: (String?) -> Unit,
     private val registerDevice: (String) -> Unit,
     private val clearDevice: () -> Unit,
+    private val devices: com.mangaos.app.data.firebase.DeviceRegistry,
 ) {
 
     private val _state = MutableStateFlow(AccountState())
@@ -34,6 +35,7 @@ class AccountSession(
 
     private var authJob: Job? = null
     private var bindJob: Job? = null
+    private var deviceJob: Job? = null
     private var activeUid: String? = null
 
     fun start() {
@@ -55,6 +57,8 @@ class AccountSession(
         bindJob?.cancel()
         if (user == null) {
             activeUid = null
+            deviceJob?.cancel()
+            deviceJob = null
             cloudSync.stop()
             clearDevice()
             scheduleWork(null)
@@ -71,6 +75,22 @@ class AccountSession(
         cloudSync.start(user.uid)
         registerDevice(user.uid)
         scheduleWork(user.uid)
+        // The session document is what the devices screen lists and what another device can
+        // revoke; this install watches its own copy, so a revocation lands here even while the
+        // reader is on an unrelated screen.
+        deviceJob?.cancel()
+        deviceJob = scope.launch {
+            runCatching { devices.register(user.uid) }
+            devices.session(user.uid, devices.sessionId).collect { session ->
+                // A missing document is not a revocation: it also happens before the first
+                // registration lands, and treating it as one would sign the reader out.
+                if (session?.revoked == true) {
+                    SessionRevocation.raise()
+                    FirebaseAuthManager.signOut()
+                    return@collect
+                }
+            }
+        }
         // The identity is known before the document is: publishing it right away keeps the root
         // host from showing an unresolved session while the account document is being read.
         _state.value = AccountState(

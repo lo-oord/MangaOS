@@ -227,6 +227,7 @@ fun MainScaffold(
 private fun topBarTitle(route: String?): String = when (route) {
     Routes.NOTIFICATIONS -> stringResource(R.string.notifications_title)
     Routes.PROFILE -> stringResource(R.string.profile_screen_title)
+    Routes.DEVICES -> stringResource(R.string.devices_title)
     Routes.PRIVACY -> stringResource(R.string.about_privacy)
     Routes.TERMS -> stringResource(R.string.about_terms)
     else -> SettingsSection.fromRoute(route)?.let { stringResource(it.titleRes) }
@@ -359,7 +360,12 @@ private fun MainNavHost(
             )
         }
         composable(Routes.PROFILE) {
-            com.mangaos.app.presentation.profile.ProfileScreen()
+            com.mangaos.app.presentation.profile.ProfileScreen(
+                onOpenDevices = { navController.navigate(Routes.DEVICES) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.DEVICES) {
+            com.mangaos.app.presentation.devices.DevicesScreen()
         }
         composable(Routes.PRIVACY) {
             com.mangaos.app.presentation.about.LegalPlaceholderScreen()

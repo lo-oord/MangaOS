@@ -140,6 +140,27 @@ service cloud.firestore {
           && request.resource.data.size() <= 8
           && request.resource.data.size() >= 1;
       }
+      // One document per signed-in installation. `devices/{token}` below stays the push token
+      // channel; a session is what the devices screen lists and revokes.
+      match /sessions/{sessionId} {
+        allow read, delete: if isOwner(uid) && sessionId.size() <= 64;
+        allow create, update: if isOwner(uid)
+          && sessionId.size() <= 64
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.platform == 'android'
+          && request.resource.data.keys().hasOnly([
+               'sessionId', 'name', 'model', 'manufacturer', 'osVersion', 'isTablet',
+               'platform', 'lastActiveAt', 'createdAt', 'revoked', 'revokedAt'
+             ])
+          && (!request.resource.data.keys().hasAny(['name'])
+              || (request.resource.data.name is string
+                  && request.resource.data.name.size() <= 40))
+          && (!request.resource.data.keys().hasAny(['revokedAt'])
+              || request.resource.data.revokedAt is int)
+          && request.resource.data.model.size() <= 80
+          && request.resource.data.manufacturer.size() <= 80
+          && request.resource.data.osVersion.size() <= 80;
+      }
       match /devices/{token} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
