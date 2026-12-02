@@ -42,6 +42,7 @@ import com.mangaos.app.presentation.common.GuestGate
 import com.mangaos.app.presentation.common.GuestNeed
 import com.mangaos.app.presentation.common.LocalGuestGate
 import com.mangaos.app.presentation.onboarding.OnboardingScreen
+import com.mangaos.app.presentation.security.AppLockGate
 import com.mangaos.app.presentation.splash.SplashScreen
 
 /**
@@ -117,10 +118,12 @@ fun RootNavHost(modifier: Modifier = Modifier) {
                 SessionStage.SIGNED_OUT -> AuthScreen()
                 SessionStage.EMAIL_VERIFICATION -> VerifyEmailScreen()
                 SessionStage.ACCOUNT_SETUP -> AccountSetupScreen()
-                SessionStage.GUEST, SessionStage.READY -> MainScaffold(
-                    profile = profile,
-                    unreadNotifications = unreadNotifications,
-                )
+                SessionStage.GUEST, SessionStage.READY -> AppLockGate(uid = account.uid) {
+                    MainScaffold(
+                        profile = profile,
+                        unreadNotifications = unreadNotifications,
+                    )
+                }
             }
 
             if (sessionRevoked) {

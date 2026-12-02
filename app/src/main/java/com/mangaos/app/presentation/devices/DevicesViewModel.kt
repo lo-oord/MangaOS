@@ -14,11 +14,12 @@ import com.mangaos.app.di.ServiceLocator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -38,12 +39,18 @@ class DevicesViewModel : ViewModel() {
     val currentId: String = registry.sessionId
 
     val sessions: StateFlow<List<DeviceSession>> = ServiceLocator.account.state
-        .map { it.uid }
+        // A refresh can briefly report no uid; that must never empty a list on screen, and a
+        // real sign-out closes this screen anyway.
+        .mapNotNull { it.uid }
         .distinctUntilChanged()
-        .flatMapLatest { uid ->
-            if (uid == null) flowOf(emptyList()) else registry.sessions(uid)
+        .flatMapLatest { uid -> registry.sessions(uid) }
+        // A dropped listener (a token refresh, a flaky network, a rules read that briefly fails)
+        // retries instead of clearing a list the reader is looking at.
+        .retryWhen { _, attempt ->
+            delay(1_500L * (attempt + 1))
+            attempt < 5
         }
-        .catch { emit(emptyList()) }
+        .catch { }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     var busyAction by mutableStateOf<String?>(null)

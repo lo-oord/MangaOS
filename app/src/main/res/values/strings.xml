@@ -652,4 +652,23 @@
     <string name="notifications_delete_selected_title">Delete selected notifications?</string>
     <string name="notifications_delete_selected_message">%1$d notifications will be removed.</string>
     <string name="cd_library_mark">In your library</string>
+    <string name="two_factor_row">Two-factor authentication</string>
+    <string name="two_factor_on">On</string>
+    <string name="two_factor_off">Off</string>
+    <string name="two_factor_title">Turn on two-factor authentication</string>
+    <string name="two_factor_message">A six-digit PIN is required every time the app opens on this account. Only a salted hash is stored with the account, never the PIN.</string>
+    <string name="two_factor_disable_title">Turn off two-factor authentication</string>
+    <string name="two_factor_disable_message">Enter the current PIN to remove it.</string>
+    <string name="two_factor_disable">Turn off</string>
+    <string name="two_factor_pin_label">Six-digit PIN</string>
+    <string name="two_factor_confirm_label">Repeat the PIN</string>
+    <string name="two_factor_pin_short">Enter all six digits.</string>
+    <string name="two_factor_mismatch">The two PINs do not match.</string>
+    <string name="two_factor_pin_wrong">Wrong PIN. %1$s attempts left.</string>
+    <string name="two_factor_locked">Too many attempts. Try again in %1$s s.</string>
+    <string name="two_factor_unlock_title">Enter your PIN</string>
+    <string name="two_factor_unlock_message">This account is protected with a second factor.</string>
+    <string name="two_factor_enabled">Two-factor authentication is on.</string>
+    <string name="two_factor_disabled">Two-factor authentication is off.</string>
+    <string name="username_cooldown">A username can be changed once every 24 hours.</string>
 </resources>

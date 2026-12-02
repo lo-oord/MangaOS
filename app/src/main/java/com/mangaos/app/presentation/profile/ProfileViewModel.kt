@@ -22,6 +22,9 @@ import kotlinx.coroutines.launch
 
 enum class UsernameCheck { IDLE, CHECKING, AVAILABLE, TAKEN }
 
+/** A handle may change once a day; the value is written with the change and checked by the rules. */
+private const val USERNAME_COOLDOWN_MS = 24L * 60L * 60L * 1000L
+
 /**
  * The profile's single source of truth: the account document, the Firebase session and the sync
  * status. Every write goes to Firestore first and the screen follows the document, so two
@@ -93,6 +96,15 @@ class ProfileViewModel : ViewModel() {
         }
         val uid = FirebaseAuthManager.uid ?: return
         val previous = state.value.account?.username
+        val lastChange = state.value.account?.lastUsernameChangeAt ?: 0L
+        // Changing the handle is a 24-hour operation; the same rule is enforced in Firestore.
+        if (previous != null && previous != username &&
+            System.currentTimeMillis() - lastChange < USERNAME_COOLDOWN_MS
+        ) {
+            notice = R.string.username_cooldown
+            onResult(false)
+            return
+        }
         if (isSaving) return
         isSaving = true
         viewModelScope.launch {
@@ -102,7 +114,13 @@ class ProfileViewModel : ViewModel() {
                     onResult(false)
                     return@launch
                 }
-                ServiceLocator.accounts.updateAccount(uid, mapOf("username" to username))
+                ServiceLocator.accounts.updateAccount(
+                    uid,
+                    mapOf(
+                        "username" to username,
+                        "lastUsernameChangeAt" to System.currentTimeMillis(),
+                    ),
+                )
                 onResult(true)
             } catch (_: Exception) {
                 failure = AuthReason.NETWORK

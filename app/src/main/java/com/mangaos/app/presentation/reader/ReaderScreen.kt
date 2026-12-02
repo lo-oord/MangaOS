@@ -634,24 +634,6 @@ fun ReaderScreen(
 
         }
 
-        // A quiet, precise loading badge: the share of this chapter's images already drawn.
-        // It sits under the top bar instead of covering the artwork, and it leaves on its own.
-        AnimatedVisibility(
-            visible = chapterTotal > 0 && chapterDone < chapterTotal,
-            enter = fadeIn(enterSpec),
-            exit = fadeOut(tween(if (reduceMotion) 0 else 200)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = if (controlsVisible && settings.showTopBar) 92.dp else 14.dp),
-        ) {
-            ReaderLoadingBadge(
-                fraction = loadFraction,
-                done = chapterDone,
-                total = chapterTotal,
-            )
-        }
-
         if (isLoading && pages.isEmpty()) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
@@ -741,86 +723,6 @@ fun ReaderScreen(
  * three navigation controls. Reading mode, direction and image options stay in the settings
  * sheet reachable from the top bar, so no control is duplicated between the two bars.
  */
-/**
- * The reader's loading badge: a thin ring filled to the share of the chapter already drawn,
- * with that percentage inside it and the page count beside it. It reports real progress (an
- * image counts once its bitmap is decoded or has failed), and it never dims the page.
- */
-@Composable
-private fun ReaderLoadingBadge(fraction: Float, done: Int, total: Int) {
-    val scheme = MaterialTheme.colorScheme
-    val animated by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 260),
-        label = "readerLoadFraction",
-    )
-    val percent = (fraction.coerceIn(0f, 1f) * 100f).toInt().coerceIn(0, 100)
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = scheme.surface.copy(alpha = 0.88f),
-        contentColor = scheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            scheme.primary.copy(alpha = 0.22f),
-        ),
-        shadowElevation = 6.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 3.dp.toPx()
-                    val inset = stroke / 2f
-                    val arcSize = androidx.compose.ui.geometry.Size(
-                        size.width - stroke,
-                        size.height - stroke,
-                    )
-                    drawArc(
-                        color = scheme.onSurface.copy(alpha = 0.16f),
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                        size = arcSize,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = stroke,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        ),
-                    )
-                    drawArc(
-                        color = scheme.primary,
-                        startAngle = -90f,
-                        sweepAngle = 360f * animated,
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                        size = arcSize,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = stroke,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        ),
-                    )
-                }
-                Text(
-                    text = "$percent%",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.primary,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "$done / $total",
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 /** Chapter picker for the reader; the current chapter is highlighted, nothing else changes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

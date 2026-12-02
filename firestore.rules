@@ -24,7 +24,8 @@ service cloud.firestore {
     function accountFields() {
       return [
         'uid', 'email', 'username', 'displayName', 'language', 'country',
-        'age', 'photo', 'setupCompleted', 'isVerified', 'createdAt', 'updatedAt'
+        'age', 'photo', 'setupCompleted', 'isVerified', 'createdAt', 'updatedAt',
+        'lastUsernameChangeAt'
       ];
     }
 
@@ -115,7 +116,15 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(guardedFields())
         && verificationMirrorOk(uid)
-        && accountValuesOk(request.resource.data);
+        && accountValuesOk(request.resource.data)
+        // A handle changes at most once a day: the write must carry the server's own time, and
+        // that time must be a day after the previous change.
+        && (request.resource.data.username == resource.data.username
+            || (request.resource.data.keys().hasAny(['lastUsernameChangeAt'])
+                && request.resource.data.lastUsernameChangeAt is int
+                && request.resource.data.lastUsernameChangeAt == request.time.toMillis()
+                && (!('lastUsernameChangeAt' in resource.data)
+                    || request.time.toMillis() >= resource.data.lastUsernameChangeAt + 86400000)));
 
       allow delete: if isOwner(uid);
 
@@ -160,6 +169,21 @@ service cloud.firestore {
           && request.resource.data.model.size() <= 80
           && request.resource.data.manufacturer.size() <= 80
           && request.resource.data.osVersion.size() <= 80;
+      }
+      // The second-factor PIN: only a salted hash, writable by its owner alone.
+      match /security/{documentId} {
+        allow read, delete: if isOwner(uid) && documentId == 'pin';
+        allow create, update: if isOwner(uid)
+          && documentId == 'pin'
+          && request.resource.data.keys().hasOnly([
+               'salt', 'hash', 'enabled', 'algorithm', 'iterations', 'updatedAt'
+             ])
+          && request.resource.data.enabled is bool
+          && smallString(request.resource.data.salt, 64)
+          && smallString(request.resource.data.hash, 128)
+          && smallString(request.resource.data.algorithm, 40)
+          && request.resource.data.iterations is int
+          && request.resource.data.updatedAt is int;
       }
       match /devices/{token} {
         allow read, delete: if isOwner(uid);

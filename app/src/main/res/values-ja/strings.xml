@@ -526,4 +526,23 @@
     <string name="notifications_delete_selected_title">選択した通知を削除しますか？</string>
     <string name="notifications_delete_selected_message">%1$d 件の通知を削除します。</string>
     <string name="cd_library_mark">In your library</string>
+    <string name="two_factor_row">二段階認証</string>
+    <string name="two_factor_on">オン</string>
+    <string name="two_factor_off">オフ</string>
+    <string name="two_factor_title">二段階認証をオンにする</string>
+    <string name="two_factor_message">このアカウントでアプリを開くたびに6桁のPINが必要です。アカウントにはソルト付きハッシュのみを保存し、PIN自体は保存しません。</string>
+    <string name="two_factor_disable_title">二段階認証をオフにする</string>
+    <string name="two_factor_disable_message">現在のPINを入力して解除します。</string>
+    <string name="two_factor_disable">オフにする</string>
+    <string name="two_factor_pin_label">6桁のPIN</string>
+    <string name="two_factor_confirm_label">PINを再入力</string>
+    <string name="two_factor_pin_short">6桁すべてを入力してください。</string>
+    <string name="two_factor_mismatch">PINが一致しません。</string>
+    <string name="two_factor_pin_wrong">PINが違います。残り %1$s 回。</string>
+    <string name="two_factor_locked">試行回数が多すぎます。%1$s 秒後に再試行してください。</string>
+    <string name="two_factor_unlock_title">PINを入力</string>
+    <string name="two_factor_unlock_message">このアカウントは第二要素で保護されています。</string>
+    <string name="two_factor_enabled">二段階認証をオンにしました。</string>
+    <string name="two_factor_disabled">二段階認証をオフにしました。</string>
+    <string name="username_cooldown">ユーザー名は24時間に1回変更できます。</string>
 </resources>

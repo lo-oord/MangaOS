@@ -628,4 +628,23 @@
     <string name="notifications_delete_selected_title">حذف الإشعارات المحددة؟</string>
     <string name="notifications_delete_selected_message">ستُحذف %1$d إشعارًا.</string>
     <string name="cd_library_mark">In your library</string>
+    <string name="two_factor_row">المصادقة الثنائية</string>
+    <string name="two_factor_on">مفعّلة</string>
+    <string name="two_factor_off">معطّلة</string>
+    <string name="two_factor_title">تفعيل المصادقة الثنائية</string>
+    <string name="two_factor_message">سيُطلب رمز سري من ستة أرقام عند كل فتح للتطبيق على هذا الحساب. يُحفظ تجزئة مملّحة فقط مع الحساب، ولا يُحفظ الرمز نفسه.</string>
+    <string name="two_factor_disable_title">إيقاف المصادقة الثنائية</string>
+    <string name="two_factor_disable_message">أدخل الرمز الحالي لإزالته.</string>
+    <string name="two_factor_disable">إيقاف</string>
+    <string name="two_factor_pin_label">رمز من ستة أرقام</string>
+    <string name="two_factor_confirm_label">أعد إدخال الرمز</string>
+    <string name="two_factor_pin_short">أدخل الأرقام الستة كاملة.</string>
+    <string name="two_factor_mismatch">الرمزان غير متطابقين.</string>
+    <string name="two_factor_pin_wrong">رمز خاطئ. المحاولات المتبقية: %1$s.</string>
+    <string name="two_factor_locked">محاولات كثيرة. أعد المحاولة بعد %1$s ثانية.</string>
+    <string name="two_factor_unlock_title">أدخل رمزك</string>
+    <string name="two_factor_unlock_message">هذا الحساب محمي بعامل مصادقة ثانٍ.</string>
+    <string name="two_factor_enabled">تم تفعيل المصادقة الثنائية.</string>
+    <string name="two_factor_disabled">تم إيقاف المصادقة الثنائية.</string>
+    <string name="username_cooldown">يمكن تغيير اسم المستخدم مرة واحدة كل 24 ساعة.</string>
 </resources>

@@ -88,6 +88,7 @@ object ServiceLocator {
 
     /** This installation's own session and every session of the signed-in account. */
     lateinit var devices: com.mangaos.app.data.firebase.DeviceRegistry
+    lateinit var appLock: com.mangaos.app.data.security.AppLock
         private set
 
     private var sessionUid: String? = null
@@ -124,6 +125,7 @@ object ServiceLocator {
 
         accounts = AccountRepository()
         devices = com.mangaos.app.data.firebase.DeviceRegistry(appContext)
+        appLock = com.mangaos.app.data.security.AppLock(appContext)
         cloudSync = CloudSync(dataStore, appScope, clientId = installId())
         account = AccountSession(
             scope = appScope,

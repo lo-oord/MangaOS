@@ -23,10 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,11 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Context
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Devices
@@ -112,6 +117,8 @@ fun ProfileScreen(
     var showDelete by remember { mutableStateOf(false) }
     var showUnlink by remember { mutableStateOf(false) }
     var showLeaveGuest by remember { mutableStateOf(false) }
+    var lockEnabled by remember { mutableStateOf<Boolean?>(null) }
+    var twoFactor by remember { mutableStateOf<TwoFactorAction?>(null) }
 
     fun message(res: Int) {
         scope.launch { snackbar.showSnackbar(context.getString(res)) }
@@ -137,6 +144,11 @@ fun ProfileScreen(
     }
 
     val account = state.account
+    // The PIN lives with the account, so the row reads the real document, not a local guess.
+    LaunchedEffect(account?.uid) {
+        lockEnabled = account?.uid?.let { uid -> ServiceLocator.appLock.isEnabled(uid) } ?: false
+    }
+
     val isGuest = localProfile?.sessionType == SessionType.GUEST
     val guestGate = LocalGuestGate.current
 
@@ -233,6 +245,22 @@ fun ProfileScreen(
                     value = account?.age?.toString() ?: stringResource(R.string.value_not_set),
                     onClick = { showAges = true },
                 )
+                // The account's own facts: when it was created, and where its sessions are managed.
+                state.account?.createdAt?.takeIf { created -> created > 0L }?.let { created ->
+                    SettingsRow(
+                        icon = Icons.Outlined.CalendarMonth,
+                        title = stringResource(
+                            R.string.profile_joined_label,
+                            joinedDate(context, created),
+                        ),
+                        showDivider = true,
+                    )
+                }
+                SettingsRow(
+                    icon = Icons.Outlined.Devices,
+                    title = stringResource(R.string.profile_devices_row),
+                    onClick = onOpenDevices,
+                )
             }
         }
 
@@ -323,15 +351,24 @@ fun ProfileScreen(
                         }
                     },
                 )
-                state.account?.createdAt?.takeIf { created -> created > 0L }?.let { created ->
-                    SettingsRow(
-                        icon = Icons.Outlined.CalendarMonth,
-                        title = stringResource(
-                            R.string.profile_joined_label,
-                            joinedDate(context, created),
-                        ),
-                    )
-                }
+                SettingsRow(
+                    icon = MangaOsIcons.shield,
+                    title = stringResource(R.string.two_factor_row),
+                    value = when (lockEnabled) {
+                        true -> stringResource(R.string.two_factor_on)
+                        false -> stringResource(R.string.two_factor_off)
+                        null -> stringResource(R.string.value_not_set)
+                    },
+                    enabled = lockEnabled != null && !viewModel.isSaving,
+                    onClick = {
+                        twoFactor = if (lockEnabled == true) {
+                            TwoFactorAction.DISABLE
+                        } else {
+                            TwoFactorAction.ENABLE
+                        }
+                    },
+                    showDivider = true,
+                )
                 SettingsRow(
                     icon = MangaOsIcons.cloud,
                     title = stringResource(R.string.profile_sync_row),
@@ -367,12 +404,6 @@ fun ProfileScreen(
 
         item {
             ProfileCard {
-                // Directly above signing out, as the account's own device manager.
-                SettingsRow(
-                    icon = Icons.Outlined.Devices,
-                    title = stringResource(R.string.profile_devices_row),
-                    onClick = onOpenDevices,
-                )
                 SettingsRow(
                     icon = MangaOsIcons.logout,
                     title = stringResource(R.string.action_sign_out),
@@ -407,6 +438,91 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    twoFactor?.let { action ->
+        val enabling = action == TwoFactorAction.ENABLE
+        var pin by remember(action) { mutableStateOf("") }
+        var confirmation by remember(action) { mutableStateOf("") }
+        AppDialog(
+            title = stringResource(
+                if (enabling) R.string.two_factor_title else R.string.two_factor_disable_title,
+            ),
+            message = stringResource(
+                if (enabling) R.string.two_factor_message else R.string.two_factor_disable_message,
+            ),
+            confirmLabel = stringResource(
+                if (enabling) R.string.two_factor_row else R.string.two_factor_disable,
+            ),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = !enabling,
+            onConfirm = {
+                val uid = account?.uid ?: return@AppDialog
+                scope.launch {
+                    if (enabling) {
+                        when {
+                            pin.length != PIN_LENGTH -> message(R.string.two_factor_pin_short)
+                            pin != confirmation -> message(R.string.two_factor_mismatch)
+                            else -> runCatching { ServiceLocator.appLock.setPin(uid, pin) }
+                                .onSuccess {
+                                    lockEnabled = true
+                                    twoFactor = null
+                                    message(R.string.two_factor_enabled)
+                                }
+                                .onFailure { message(R.string.profile_save_failed) }
+                        }
+                    } else {
+                        val correct = runCatching {
+                            ServiceLocator.appLock.verify(uid, pin)
+                        }.getOrDefault(false)
+                        if (!correct) {
+                            scope.launch {
+                                snackbar.showSnackbar(
+                                    context.getString(
+                                        R.string.two_factor_pin_wrong,
+                                        ServiceLocator.appLock.attemptsLeft().toString(),
+                                    ),
+                                )
+                            }
+                        } else {
+                            runCatching { ServiceLocator.appLock.removePin(uid) }
+                                .onSuccess {
+                                    lockEnabled = false
+                                    twoFactor = null
+                                    message(R.string.two_factor_disabled)
+                                }
+                                .onFailure { message(R.string.profile_save_failed) }
+                        }
+                    }
+                }
+            },
+            onDismiss = { twoFactor = null },
+            icon = MangaOsIcons.shield,
+            content = {
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { value -> pin = value.filter(Char::isDigit).take(PIN_LENGTH) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.two_factor_pin_label)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (enabling) {
+                    OutlinedTextField(
+                        value = confirmation,
+                        onValueChange = { value ->
+                            confirmation = value.filter(Char::isDigit).take(PIN_LENGTH)
+                        },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.two_factor_confirm_label)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+        )
     }
 
     viewModel.failure?.let { reason ->
@@ -1027,3 +1143,8 @@ private fun joinedDate(context: Context, millis: Long): String {
     return java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, locale)
         .format(java.util.Date(millis))
 }
+
+/** The two directions of the PIN row; the dialog reads this instead of a boolean pair. */
+private enum class TwoFactorAction { ENABLE, DISABLE }
+
+private const val PIN_LENGTH = 6

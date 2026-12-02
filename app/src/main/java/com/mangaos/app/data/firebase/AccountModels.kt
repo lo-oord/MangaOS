@@ -23,6 +23,8 @@ data class AccountDoc(
     val isVerified: Boolean = false,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
+    /** When the username last changed, used for the 24-hour cooldown. */
+    val lastUsernameChangeAt: Long = 0L,
 ) {
     val hasUsername: Boolean get() = !username.isNullOrBlank()
 
@@ -40,6 +42,7 @@ data class AccountDoc(
             isVerified = data["isVerified"] as? Boolean ?: false,
             createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
             updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L,
+            lastUsernameChangeAt = (data["lastUsernameChangeAt"] as? Number)?.toLong() ?: 0L,
         )
     }
 }
