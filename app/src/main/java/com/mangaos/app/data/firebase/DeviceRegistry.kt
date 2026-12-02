@@ -59,12 +59,12 @@ class DeviceRegistry(
         return created
     }
 
-    private fun sessions(uid: String) =
+    private fun sessionsRef(uid: String) =
         db.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_SESSIONS)
 
     /** Every live session of the account, newest activity first. */
     fun sessions(uid: String): Flow<List<DeviceSession>> = callbackFlow {
-        val registration = sessions(uid).addSnapshotListener { snapshot, error ->
+        val registration = sessionsRef(uid).addSnapshotListener { snapshot, error ->
             if (error != null) {
                 close(error)
                 return@addSnapshotListener
@@ -79,7 +79,7 @@ class DeviceRegistry(
 
     /** This installation's own session document, watched for a remote revocation. */
     fun session(uid: String, id: String): Flow<DeviceSession?> = callbackFlow {
-        val registration = sessions(uid).document(id).addSnapshotListener { snapshot, _ ->
+        val registration = sessionsRef(uid).document(id).addSnapshotListener { snapshot, _ ->
             trySend(snapshot?.takeIf { it.exists() }?.toDeviceSession())
         }
         awaitClose { registration.remove() }
@@ -90,7 +90,7 @@ class DeviceRegistry(
      * activity afterwards. It never overwrites the reader's custom name.
      */
     suspend fun register(uid: String) {
-        val reference = sessions(uid).document(sessionId)
+        val reference = sessionsRef(uid).document(sessionId)
         val existing = reference.get().awaitResult()
         val now = System.currentTimeMillis()
         val identity = mapOf(
@@ -111,21 +111,21 @@ class DeviceRegistry(
 
     /** A rename changes only the label; the session id and every other field stay as they are. */
     suspend fun rename(uid: String, id: String, name: String) {
-        sessions(uid).document(id)
+        sessionsRef(uid).document(id)
             .set(mapOf("name" to name.trim().take(MAX_NAME)), SetOptions.merge())
             .awaitUnit()
     }
 
     /** Marks one session revoked. The device holding it signs itself out as soon as it reads it. */
     suspend fun revoke(uid: String, id: String) {
-        sessions(uid).document(id)
+        sessionsRef(uid).document(id)
             .set(mapOf("revoked" to true, "revokedAt" to System.currentTimeMillis()), SetOptions.merge())
             .awaitUnit()
     }
 
     /** Revokes every session except the one making the request. */
     suspend fun revokeOthers(uid: String) {
-        val snapshot = sessions(uid).get().awaitResult() ?: return
+        val snapshot = sessionsRef(uid).get().awaitResult() ?: return
         val batch = db.batch()
         var touched = false
         snapshot.documents.forEach { document ->
