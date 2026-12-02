@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release:
@@ -149,7 +149,9 @@ jobs:
       - name: Collect artifacts
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          mkdir -p artifacts/arm64-v8a artifacts/armeabi-v7a
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Version: $VERSION"
+          mkdir -p artifacts/arm64-v8a artifacts/armeabi-v7a artifacts/x86_64
           count=0
           for apk in app/build/outputs/apk/release/*.apk; do
             test -f "$apk"
@@ -157,16 +159,18 @@ jobs:
             case "$name" in
               *arm64-v8a*) abi=arm64-v8a ;;
               *armeabi-v7a*) abi=armeabi-v7a ;;
+              *x86_64*) abi=x86_64 ;;
               *) echo "::error title=Unexpected APK::${name} is not an ABI split"; exit 1 ;;
             esac
-            cp "$apk" "artifacts/${abi}/MangaOS-${SHORT_SHA}-${name}"
+            # A stable name is what the in-app updater matches against this device's ABI.
+            cp "$apk" "artifacts/${abi}/MangaOS-${VERSION}-${abi}.apk"
             count=$((count + 1))
           done
-          if [ "$count" -ne 2 ]; then
-            echo "::error title=ABI splits::Expected exactly 2 ABI APKs, found $count"
+          if [ "$count" -ne 3 ]; then
+            echo "::error title=ABI splits::Expected exactly 3 ABI APKs, found $count"
             exit 1
           fi
-          sha256sum artifacts/arm64-v8a/* artifacts/armeabi-v7a/* | tee artifacts/checksums-sha256.txt
+          sha256sum artifacts/*/*.apk | sed 's#artifacts/##' | tee artifacts/checksums-sha256.txt
 
       - name: Upload arm64-v8a APK
         uses: actions/upload-artifact@v4
@@ -184,6 +188,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mangaos-x86_64-${{ github.sha }}
+          path: artifacts/x86_64/*
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload checksums
         uses: actions/upload-artifact@v4
         with:
@@ -191,6 +203,28 @@ jobs:
           path: artifacts/checksums-sha256.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION}"
+          mkdir -p release-assets
+          cp artifacts/*/*.apk release-assets/
+          cp artifacts/checksums-sha256.txt release-assets/
+          ls -la release-assets
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG exists; replacing its assets."
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            echo "Creating the first release $TAG."
+            gh release create "$TAG" release-assets/* \
+              --title "MangaOS ${VERSION}" \
+              --generate-notes
+          fi
+          gh release view "$TAG" --json tagName,assets --jq '.tagName, (.assets[].name)'
 
       - name: Remove keystore and signing environment
         if: always()

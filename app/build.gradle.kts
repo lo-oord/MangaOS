@@ -45,8 +45,8 @@ android {
         applicationId = "com.mangaos.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "1.0.0"
         resourceConfigurations += listOf("ar", "en", "ja")
     }
 
@@ -96,7 +96,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
         }
     }

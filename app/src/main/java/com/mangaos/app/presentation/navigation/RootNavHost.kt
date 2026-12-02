@@ -43,6 +43,7 @@ import com.mangaos.app.presentation.common.GuestNeed
 import com.mangaos.app.presentation.common.LocalGuestGate
 import com.mangaos.app.presentation.onboarding.OnboardingScreen
 import com.mangaos.app.presentation.security.AppLockGate
+import com.mangaos.app.presentation.update.UpdateHost
 import com.mangaos.app.presentation.splash.SplashScreen
 
 /**
@@ -125,6 +126,9 @@ fun RootNavHost(modifier: Modifier = Modifier) {
                     )
                 }
             }
+
+            // The updater floats above whatever is on screen, signed in or not.
+            UpdateHost()
 
             if (sessionRevoked) {
                 AppDialog(

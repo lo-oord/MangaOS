@@ -671,4 +671,17 @@
     <string name="two_factor_enabled">Two-factor authentication is on.</string>
     <string name="two_factor_disabled">Two-factor authentication is off.</string>
     <string name="username_cooldown">A username can be changed once every 24 hours.</string>
+    <string name="update_title">Update MangaOS %1$s</string>
+    <string name="update_message">A newer version is available.</string>
+    <string name="update_changes_title">What\'s new</string>
+    <string name="update_no_notes">Bug fixes and improvements.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_install">Install</string>
+    <string name="update_ready_message">The download is complete. Install it to finish the update.</string>
+    <string name="update_failed_message">The download failed. Check your connection and try again.</string>
+    <string name="update_progress_label">Downloading the update</string>
+    <string name="update_permission_note">Android may ask you to allow installing apps from MangaOS.</string>
 </resources>

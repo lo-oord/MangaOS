@@ -647,4 +647,17 @@
     <string name="two_factor_enabled">تم تفعيل المصادقة الثنائية.</string>
     <string name="two_factor_disabled">تم إيقاف المصادقة الثنائية.</string>
     <string name="username_cooldown">يمكن تغيير اسم المستخدم مرة واحدة كل 24 ساعة.</string>
+    <string name="update_title">تحديث MangaOS %1$s</string>
+    <string name="update_message">يتوفر إصدار أحدث.</string>
+    <string name="update_changes_title">ما الجديد</string>
+    <string name="update_no_notes">إصلاحات وتحسينات.</string>
+    <string name="update_now">تحديث</string>
+    <string name="update_later">لاحقاً</string>
+    <string name="update_downloading">جارٍ التنزيل…</string>
+    <string name="update_retry">إعادة المحاولة</string>
+    <string name="update_install">تثبيت</string>
+    <string name="update_ready_message">اكتمل التنزيل. ثبّت التحديث لإكمال العملية.</string>
+    <string name="update_failed_message">فشل التنزيل. تحقّق من اتصالك وأعد المحاولة.</string>
+    <string name="update_progress_label">جارٍ تنزيل التحديث</string>
+    <string name="update_permission_note">قد يطلب Android السماح بتثبيت التطبيقات من MangaOS.</string>
 </resources>

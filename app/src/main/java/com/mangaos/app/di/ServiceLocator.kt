@@ -49,7 +49,8 @@ object ServiceLocator {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var initialized = false
 
-    private lateinit var appContext: Context
+    lateinit var appContext: Context
+        private set
 
     lateinit var settings: SettingsRepository
         private set

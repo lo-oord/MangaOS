@@ -545,4 +545,17 @@
     <string name="two_factor_enabled">二段階認証をオンにしました。</string>
     <string name="two_factor_disabled">二段階認証をオフにしました。</string>
     <string name="username_cooldown">ユーザー名は24時間に1回変更できます。</string>
+    <string name="update_title">MangaOS %1$s への更新</string>
+    <string name="update_message">新しいバージョンがあります。</string>
+    <string name="update_changes_title">変更点</string>
+    <string name="update_no_notes">不具合修正と改善。</string>
+    <string name="update_now">更新</string>
+    <string name="update_later">後で</string>
+    <string name="update_downloading">ダウンロード中…</string>
+    <string name="update_retry">再試行</string>
+    <string name="update_install">インストール</string>
+    <string name="update_ready_message">ダウンロードが完了しました。インストールして更新を終えます。</string>
+    <string name="update_failed_message">ダウンロードに失敗しました。接続を確認して再試行してください。</string>
+    <string name="update_progress_label">更新をダウンロード中</string>
+    <string name="update_permission_note">Android が MangaOS からのインストール許可を求める場合があります。</string>
 </resources>
