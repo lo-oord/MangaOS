@@ -46,9 +46,9 @@ import com.mangaos.app.core.ui.components.MangaCardContext
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
-import com.mangaos.app.core.ui.components.MangaSearchField
 import com.mangaos.app.core.ui.components.SelectionActionButton
 import com.mangaos.app.core.ui.components.SelectionBar
+import com.mangaos.app.core.ui.components.TopBarSearchConnection
 import com.mangaos.app.core.ui.selection.rememberSelectionState
 import com.mangaos.app.core.util.SearchText
 import com.mangaos.app.di.ServiceLocator
@@ -112,14 +112,15 @@ fun MangaListScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        MangaSearchField(
-            value = viewModel.query,
-            onValueChange = viewModel::onQueryChange,
-            placeholder = stringResource(R.string.search_manga_placeholder),
-            modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm),
-        )
+    // Searching this catalogue belongs to the top bar: the title turns into the field in place,
+    // the results and their scroll position stay exactly as they were.
+    TopBarSearchConnection(
+        placeholder = stringResource(R.string.search_manga_placeholder),
+        query = { viewModel.query },
+        onQueryChange = viewModel::onQueryChange,
+    )
 
+    Column(modifier = modifier.fillMaxSize()) {
         // The row appears only when the active source really offers narrowing, so a source
         // without filters never shows a row of dead controls.
         if (searchActive && !filterOptions.isEmpty) {

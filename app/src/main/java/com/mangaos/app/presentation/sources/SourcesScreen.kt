@@ -45,7 +45,7 @@ import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassPanelBorder
 import com.mangaos.app.core.designsystem.glassPanelFill
 import com.mangaos.app.core.ui.components.EmptyState
-import com.mangaos.app.core.ui.components.MangaSearchField
+import com.mangaos.app.core.ui.components.TopBarSearchConnection
 import com.mangaos.app.domain.model.SourceInfo
 
 /**
@@ -103,15 +103,11 @@ fun SourcesScreen(
             ),
         )
 
-        MangaSearchField(
-            value = viewModel.query,
-            onValueChange = viewModel::onQueryChange,
+        // The same bar search as every other page, scoped to this list by the screen itself.
+        TopBarSearchConnection(
             placeholder = stringResource(R.string.search_sources_placeholder),
-            modifier = Modifier.padding(
-                start = Spacing.screen,
-                end = Spacing.screen,
-                bottom = Spacing.sm,
-            ),
+            query = { viewModel.query },
+            onQueryChange = viewModel::onQueryChange,
         )
 
         if (visible.isEmpty()) {

@@ -118,6 +118,8 @@
     <!-- Phase 2: details, sources, profile -->
     <string name="nav_sources">السيرفرات</string>
     <string name="cd_clear_search">مسح البحث</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_close_search">إغلاق البحث</string>
     <string name="cd_grid_view">عرض شبكي</string>
     <string name="cd_list_view">عرض قائمة</string>
     <string name="status_unknown">غير معروف</string>

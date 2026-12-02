@@ -18,6 +18,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +42,8 @@ import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.ui.components.AppDrawer
 import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.AppTopBar
+import com.mangaos.app.core.ui.components.LocalTopBarSearch
+import com.mangaos.app.core.ui.components.TopBarSearchController
 import com.mangaos.app.core.ui.components.ViewModeToggle
 import com.mangaos.app.core.util.findActivity
 import com.mangaos.app.di.ServiceLocator
@@ -80,6 +83,9 @@ fun MainScaffold(
     var restoredDestination by remember { mutableStateOf(false) }
     val activity = LocalContext.current.findActivity()
     val pendingTarget by NavigationRequests.pending.collectAsStateWithLifecycle()
+    // One search controller for the shell: whichever searchable screen is on top registers its
+    // own query with the shared bar, and nothing about the query lives here.
+    val search = remember { TopBarSearchController() }
 
     // A notification tap that started the app is applied once the main graph exists.
     LaunchedEffect(pendingTarget) {
@@ -173,6 +179,7 @@ fun MainScaffold(
                                 navController.popBackStack()
                             }
                         },
+                        search = search,
                         actions = {
                             if (showsViewToggle) {
                                 ViewModeToggle(
@@ -187,14 +194,16 @@ fun MainScaffold(
                         },
                     )
                 }
-                MainNavHost(
-                    navController = navController,
-                    viewMode = viewMode,
-                    reduceMotion = appSettings.reduceMotion,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+                CompositionLocalProvider(LocalTopBarSearch provides search) {
+                    MainNavHost(
+                        navController = navController,
+                        viewMode = viewMode,
+                        reduceMotion = appSettings.reduceMotion,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                }
             }
         }
     }

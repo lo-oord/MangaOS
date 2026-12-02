@@ -29,9 +29,9 @@ import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.EmptyState
 import com.mangaos.app.core.ui.components.MangaCollection
-import com.mangaos.app.core.ui.components.MangaSearchField
 import com.mangaos.app.core.ui.components.SelectionActionButton
 import com.mangaos.app.core.ui.components.SelectionBar
+import com.mangaos.app.core.ui.components.TopBarSearchConnection
 import com.mangaos.app.core.ui.selection.rememberSelectionState
 import com.mangaos.app.core.util.appString
 import com.mangaos.app.di.ServiceLocator
@@ -81,14 +81,15 @@ fun LibraryScreen(
     // so a bulk action never reaches an item the reader can no longer see.
     LaunchedEffect(visibleIds) { selection.retain(visibleIds) }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        MangaSearchField(
-            value = viewModel.query,
-            onValueChange = viewModel::onQueryChange,
-            placeholder = stringResource(R.string.search_library_placeholder),
-            modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm),
-        )
+    // The library filters in place from the top bar, so the shelves keep their exact scroll
+    // position while the reader types.
+    TopBarSearchConnection(
+        placeholder = stringResource(R.string.search_library_placeholder),
+        query = { viewModel.query },
+        onQueryChange = viewModel::onQueryChange,
+    )
 
+    Column(modifier = modifier.fillMaxSize()) {
         when {
             works.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.CollectionsBookmark,

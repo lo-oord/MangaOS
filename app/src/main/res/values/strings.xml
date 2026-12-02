@@ -132,6 +132,8 @@
     <!-- Phase 2: details, sources, profile -->
     <string name="nav_sources">Servers</string>
     <string name="cd_clear_search">Clear search</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_close_search">Close search</string>
     <string name="cd_grid_view">Grid view</string>
     <string name="cd_list_view">List view</string>
     <string name="status_unknown">Unknown</string>

@@ -40,7 +40,7 @@ import com.mangaos.app.core.ui.components.MangaCardContext
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
-import com.mangaos.app.core.ui.components.MangaSearchField
+import com.mangaos.app.core.ui.components.TopBarSearchConnection
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.AppSettings
 import com.mangaos.app.domain.model.Manga
@@ -94,16 +94,16 @@ fun LatestScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        LatestSearchBar(
-            viewModel = viewModel,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.screen, vertical = Spacing.sm),
-        )
+    // The top bar's icon owns the query: opening it types straight into this feed, so the page
+    // never carries a permanent field and nothing here is recreated when it opens.
+    TopBarSearchConnection(
+        placeholder = stringResource(R.string.search_latest),
+        query = { viewModel.query },
+        onQueryChange = viewModel::onQueryChange,
+    )
 
-        Box(modifier = Modifier.weight(1f)) {
-            if (searchActive) {
+    Box(modifier = modifier.fillMaxSize()) {
+        if (searchActive) {
                 SearchBody(
                     searchState = searchState,
                     viewMode = viewMode,
@@ -156,20 +156,6 @@ fun LatestScreen(
             }
         }
     }
-}
-
-/**
- * The search field owns its own state. Because the query is read here and not by the feed, a
- * keystroke recomposes this row only; the grid, its cards and their images stay untouched.
- */
-@Composable
-private fun LatestSearchBar(viewModel: LatestViewModel, modifier: Modifier = Modifier) {
-    MangaSearchField(
-        value = viewModel.query,
-        onValueChange = viewModel::onQueryChange,
-        placeholder = stringResource(R.string.search_latest),
-        modifier = modifier,
-    )
 }
 
 @Composable

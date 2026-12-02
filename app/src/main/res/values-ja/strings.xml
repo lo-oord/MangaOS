@@ -118,6 +118,8 @@
     <!-- Phase 2: details, sources, profile -->
     <string name="nav_sources">サーバー</string>
     <string name="cd_clear_search">検索をクリア</string>
+    <string name="cd_search">検索</string>
+    <string name="cd_close_search">検索を閉じる</string>
     <string name="cd_grid_view">グリッド表示</string>
     <string name="cd_list_view">リスト表示</string>
     <string name="status_unknown">不明</string>
