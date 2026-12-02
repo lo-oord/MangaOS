@@ -120,6 +120,9 @@
     <string name="cd_clear_search">検索をクリア</string>
     <string name="cd_search">検索</string>
     <string name="cd_close_search">検索を閉じる</string>
+    <string name="detail_title_copied">タイトルをコピーしました</string>
+    <string name="storage_delete_selected_title">選択した作品を削除しますか？</string>
+    <string name="storage_delete_selected_message">%1$d 件のローカルファイルをこの端末から削除します。ライブラリと読書履歴はそのまま残ります。</string>
     <string name="cd_grid_view">グリッド表示</string>
     <string name="cd_list_view">リスト表示</string>
     <string name="status_unknown">不明</string>

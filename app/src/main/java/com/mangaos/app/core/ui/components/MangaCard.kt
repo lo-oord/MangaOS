@@ -2,11 +2,14 @@ package com.mangaos.app.core.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -44,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
@@ -178,6 +182,7 @@ fun MangaCard(
     onLongClick: (() -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
     selected: Boolean = false,
+    inLibrary: Boolean = false,
 ) {
     val shape = RoundedCornerShape(MangaCardMetrics.corner)
     val interaction = remember { MutableInteractionSource() }
@@ -198,6 +203,7 @@ fun MangaCard(
             manga = manga,
             context = context,
             selected = selected,
+            inLibrary = inLibrary,
             badgeInset = MangaCardMetrics.badgeInset,
             modifier = Modifier
                 .fillMaxWidth()
@@ -228,6 +234,7 @@ fun MangaListRow(
     onLongClick: (() -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
     selected: Boolean = false,
+    inLibrary: Boolean = false,
 ) {
     val shape = RoundedCornerShape(MangaCardMetrics.corner)
     val interaction = remember { MutableInteractionSource() }
@@ -250,6 +257,7 @@ fun MangaListRow(
             manga = manga,
             context = context,
             selected = selected,
+            inLibrary = inLibrary,
             badgeInset = MangaCardMetrics.listBadgeInset,
             modifier = Modifier
                 .width(MangaCardMetrics.listCoverWidth)
@@ -301,6 +309,7 @@ private fun MangaCardCover(
     manga: Manga,
     context: MangaCardContext,
     selected: Boolean,
+    inLibrary: Boolean,
     badgeInset: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -318,13 +327,25 @@ private fun MangaCardCover(
         null
     }
     val status = manga.status.takeIf { it != MangaStatus.UNKNOWN }
+    // A saved work keeps its full cover, just a shade quieter, so the shelf reads at a glance
+    // without dimming the artwork enough to hurt anything.
+    val artAlpha by animateFloatAsState(
+        targetValue = if (inLibrary) 0.88f else 1f,
+        animationSpec = tween(MangaMotion.Standard),
+        label = "coverLibraryAlpha",
+    )
 
     Box(
         modifier = modifier
             .clip(shape)
             .background(scheme.surfaceContainerHigh),
     ) {
-        MangaCoverArt(manga = manga, modifier = Modifier.fillMaxSize())
+        MangaCoverArt(
+            manga = manga,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = artAlpha },
+        )
 
         chapter?.let { value ->
             CoverBubble(
@@ -359,6 +380,31 @@ private fun MangaCardCover(
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                 )
+            }
+        }
+        AnimatedVisibility(
+            visible = inLibrary && !selected,
+            enter = fadeIn(tween(MangaMotion.Fast)) +
+                scaleIn(tween(MangaMotion.Fast), initialScale = 0.7f),
+            exit = fadeOut(tween(MangaMotion.Fast)) +
+                scaleOut(tween(MangaMotion.Fast), targetScale = 0.7f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(badgeInset),
+        ) {
+            Surface(
+                modifier = Modifier.size(MangaCardMetrics.badgeHeight + 2.dp),
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.5f),
+                contentColor = Color.White,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Bookmark,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
         if (selected) {
@@ -689,6 +735,7 @@ fun MangaGrid(
     onMangaLongClick: ((Manga) -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
     selectedIds: Set<String> = emptySet(),
+    inLibrary: (Manga) -> Boolean = { false },
     footer: (@Composable () -> Unit)? = null,
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
@@ -713,6 +760,7 @@ fun MangaGrid(
                     onLongClick = onMangaLongClick?.let { callback -> { callback(manga) } },
                     context = context,
                     selected = manga.key in selectedIds,
+                    inLibrary = inLibrary(manga),
                 )
                 caption?.let { slot ->
                     Spacer(Modifier.height(Spacing.xxs))
@@ -735,6 +783,7 @@ fun MangaList(
     onMangaLongClick: ((Manga) -> Unit)? = null,
     context: MangaCardContext = MangaCardContext.CATALOG,
     selectedIds: Set<String> = emptySet(),
+    inLibrary: (Manga) -> Boolean = { false },
     footer: (@Composable () -> Unit)? = null,
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
@@ -757,6 +806,7 @@ fun MangaList(
                     onLongClick = onMangaLongClick?.let { callback -> { callback(manga) } },
                     context = context,
                     selected = manga.key in selectedIds,
+                    inLibrary = inLibrary(manga),
                 )
                 caption?.let { slot ->
                     Spacer(Modifier.height(Spacing.xxs))
@@ -788,6 +838,7 @@ fun MangaCollection(
     gridState: LazyGridState = rememberLazyGridState(),
     listState: LazyListState = rememberLazyListState(),
     selectedIds: Set<String> = emptySet(),
+    inLibrary: (Manga) -> Boolean = { false },
     footer: (@Composable () -> Unit)? = null,
     caption: (@Composable (Manga) -> Unit)? = null,
 ) {
@@ -830,6 +881,7 @@ fun MangaCollection(
                 onMangaLongClick = onMangaLongClick,
                 context = context,
                 selectedIds = selectedIds,
+                inLibrary = inLibrary,
                 footer = footer,
                 caption = caption,
             )
@@ -842,6 +894,7 @@ fun MangaCollection(
                 onMangaLongClick = onMangaLongClick,
                 context = context,
                 selectedIds = selectedIds,
+                inLibrary = inLibrary,
                 footer = footer,
                 caption = caption,
             )

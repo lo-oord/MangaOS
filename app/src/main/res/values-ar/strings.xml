@@ -585,6 +585,9 @@
     <string name="settings_hub_hint">كل خيار أدناه يفتح قسمه الخاص.</string>
     <string name="detail_open_source_page">فتح صفحة العمل</string>
     <string name="detail_link_copied">تم نسخ الرابط</string>
+    <string name="detail_title_copied">تم نسخ الاسم</string>
+    <string name="storage_delete_selected_title">حذف الأعمال المحددة؟</string>
+    <string name="storage_delete_selected_message">ستُحذف الملفات المحلية لـ %1$d أعمال من هذا الجهاز. تبقى مكتبتك وسجل قراءتك كما هما.</string>
     <string name="detail_link_unavailable">لا يوجد عنوان مصدر لهذا العمل</string>
 
     <!-- التحديد وإدارة التنزيلات -->

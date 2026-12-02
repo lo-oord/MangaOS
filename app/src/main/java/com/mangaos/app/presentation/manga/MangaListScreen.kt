@@ -179,6 +179,7 @@ fun MangaListScreen(
                                 MangaCardContext.CATALOG
                             },
                             selectedIds = selection.ids,
+                            inLibrary = { it.key in libraryIds },
                         )
                     }
                 }

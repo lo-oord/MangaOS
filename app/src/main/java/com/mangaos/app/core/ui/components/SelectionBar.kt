@@ -1,17 +1,26 @@
 package com.mangaos.app.core.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,9 +41,12 @@ import com.mangaos.app.core.designsystem.glassPanelFill
 import com.mangaos.app.core.util.appString
 
 /**
- * The one selection bar: chapters, library works, downloads and notifications all show the same
- * count, the same all box and the same row of round actions. A screen only supplies the actions
- * that are valid for what is selected, so an impossible operation is never drawn.
+ * The one selection bar: chapters, library works, downloads and storage all show the same count,
+ * the same select-all control and the same row of round actions. A screen only supplies the
+ * actions that are valid for what is selected, so an impossible operation is never drawn.
+ *
+ * There is no checkbox here: select-all is a round state toggle, matching the row treatment that
+ * marks a selected item with its own tinted surface instead of a box beside its name.
  */
 @Composable
 fun SelectionBar(
@@ -46,6 +58,7 @@ fun SelectionBar(
     actions: @Composable RowScope.() -> Unit,
 ) {
     val selectAllLabel = stringResource(R.string.action_select_all)
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -55,15 +68,41 @@ fun SelectionBar(
     ) {
         Column(modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = allSelected,
-                    onCheckedChange = { onToggleSelectAll() },
-                    modifier = Modifier.semantics { contentDescription = selectAllLabel },
-                )
+                Surface(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = selectAllLabel }
+                        .clickable(onClick = onToggleSelectAll),
+                    shape = CircleShape,
+                    color = if (allSelected) {
+                        scheme.primary.copy(alpha = 0.18f)
+                    } else {
+                        scheme.surfaceContainerHigh
+                    },
+                    contentColor = if (allSelected) scheme.primary else scheme.onSurface,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AnimatedContent(
+                            targetState = allSelected,
+                            transitionSpec = {
+                                fadeIn(tween(140)) togetherWith fadeOut(tween(90))
+                            },
+                            label = "selectAllGlyph",
+                        ) { every ->
+                            Icon(
+                                imageVector = if (every) Icons.Outlined.Clear else Icons.Outlined.DoneAll,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(Spacing.sm))
                 Text(
                     text = appString(R.string.selected_count, selectedCount),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onClear) {

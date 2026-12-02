@@ -70,6 +70,8 @@ fun LatestScreen(
     val appSettings by ServiceLocator.settings.appSettings.collectAsStateWithLifecycle(
         initialValue = AppSettings(),
     )
+    // A saved work keeps a small bookmark on its cover here too, not only in the library.
+    val libraryIds by ServiceLocator.library.ids.collectAsStateWithLifecycle()
 
     // The "refresh on open" preference was stored but never read; the feed answers it here and
     // only when the content already on screen has aged.
@@ -148,6 +150,7 @@ fun LatestScreen(
                         context = MangaCardContext.LATEST,
                         gridState = gridState,
                         listState = listState,
+                        inLibrary = { it.key in libraryIds },
                         footer = {
                             FeedFooter(content = current, onRetry = viewModel::retryNextPage)
                         },

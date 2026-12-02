@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -19,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,18 +52,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -75,10 +69,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -102,6 +93,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -147,7 +139,6 @@ import com.mangaos.app.domain.model.DownloadChapter
 import com.mangaos.app.domain.model.DownloadChapterState
 import com.mangaos.app.domain.model.findChapter
 import com.mangaos.app.domain.model.SourceFailure
-import com.mangaos.app.domain.model.AppSettings
 import com.mangaos.app.domain.model.Manga
 import com.mangaos.app.presentation.common.GuestNeed
 import com.mangaos.app.presentation.common.LocalGuestGate
@@ -217,11 +208,7 @@ private fun DetailContent(
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val guestGate = LocalGuestGate.current
-    val appSettings by ServiceLocator.settings.appSettings.collectAsStateWithLifecycle(
-        initialValue = AppSettings(),
-    )
 
-    var menuOpen by remember { mutableStateOf(false) }
     var descriptionExpanded by remember { mutableStateOf(false) }
     val selection = rememberSelectionState()
     var actionChapter by remember { mutableStateOf<Chapter?>(null) }
@@ -263,31 +250,11 @@ private fun DetailContent(
         runCatching { context.startActivity(chooser) }
     }
 
-    fun copySourceLink(url: String) {
+    /** A long press on the title copies it outright: no sheet, no button, one short toast. */
+    fun copyTitle() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(manga.title, url))
-        scope.launch { snackbar.showSnackbar(context.getString(R.string.detail_link_copied)) }
-    }
-
-    /**
-     * "Open links in the browser" decides what this does. When no browser answers the intent,
-     * the address is copied instead of the tap silently doing nothing.
-     */
-    fun openSourcePage() {
-        menuOpen = false
-        val url = manga.url?.takeIf { it.startsWith("http") }
-        if (url == null) {
-            scope.launch { snackbar.showSnackbar(context.getString(R.string.detail_link_unavailable)) }
-            return
-        }
-        if (!appSettings.openLinksExternally) {
-            copySourceLink(url)
-            return
-        }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val opened = runCatching { context.startActivity(intent) }.isSuccess
-        if (!opened) copySourceLink(url)
+        clipboard?.setPrimaryClip(ClipData.newPlainText(manga.title, manga.title))
+        scope.launch { snackbar.showSnackbar(context.getString(R.string.detail_title_copied)) }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -299,16 +266,9 @@ private fun DetailContent(
                 DetailHero(
                     manga = manga,
                     chapterCount = if (state.chaptersLoading) null else state.chapters.size.takeIf { it > 0 },
-                    menuOpen = menuOpen,
-                    onMenuOpenChange = { menuOpen = it },
                     onBack = onBack,
                     onShare = ::share,
-                    onRefresh = { menuOpen = false; viewModel.retry() },
-                    onOpenSource = if (manga.url?.startsWith("http") == true) {
-                        ::openSourcePage
-                    } else {
-                        null
-                    },
+                    onCopyTitle = ::copyTitle,
                 )
             }
 
@@ -599,12 +559,9 @@ private fun DetailContent(
 private fun DetailHero(
     manga: Manga,
     chapterCount: Int?,
-    menuOpen: Boolean,
-    onMenuOpenChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onShare: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenSource: (() -> Unit)? = null,
+    onCopyTitle: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -641,39 +598,20 @@ private fun DetailHero(
                     .padding(start = Spacing.xs, end = Spacing.xs, top = 0.dp, bottom = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.weight(1f))
-                AppIconButton(
-                    icon = Icons.Outlined.Share,
-                    contentDescription = stringResource(R.string.detail_share),
-                    onClick = onShare,
-                )
-                Box {
+                HeroControlBubble {
                     AppIconButton(
-                        icon = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.detail_more),
-                        onClick = { onMenuOpenChange(true) },
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        onClick = onBack,
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.detail_refresh)) },
-                            leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
-                            onClick = onRefresh,
-                        )
-                        if (onOpenSource != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.detail_open_source_page)) },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.OpenInNew, contentDescription = null)
-                                },
-                                onClick = { onOpenSource?.invoke() },
-                            )
-                        }
-                    }
+                }
+                Spacer(Modifier.weight(1f))
+                HeroControlBubble {
+                    AppIconButton(
+                        icon = Icons.Outlined.Share,
+                        contentDescription = stringResource(R.string.detail_share),
+                        onClick = onShare,
+                    )
                 }
             }
 
@@ -715,6 +653,10 @@ private fun DetailHero(
                         color = scheme.onBackground,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
+                        // A long press copies the name; there is no menu, icon or extra control.
+                        modifier = Modifier.pointerInput(manga.title) {
+                            detectTapGestures(onLongPress = { onCopyTitle() })
+                        },
                     )
                     manga.altTitle?.takeIf { it.isNotBlank() }?.let { alt ->
                         Spacer(Modifier.height(Spacing.xxs))
@@ -767,69 +709,27 @@ private fun DetailHero(
                             }
                         }
                     }
-                }
-            }
-
-            val tiles = buildList {
-                chapterCount?.let {
-                    add(
-                        DetailTileData(
-                            icon = Icons.Outlined.FormatListBulleted,
-                            label = R.string.detail_story_chapters,
-                            value = it.toString(),
-                        ),
-                    )
-                }
-                manga.author?.takeIf { it.isNotBlank() }?.let {
-                    add(
-                        DetailTileData(
-                            icon = Icons.Outlined.Person,
-                            label = R.string.detail_author,
-                            value = it,
-                        ),
-                    )
-                }
-                manga.artist?.takeIf { it.isNotBlank() }?.let {
-                    add(
-                        DetailTileData(
-                            icon = Icons.Outlined.Brush,
-                            label = R.string.detail_artist,
-                            value = it,
-                        ),
-                    )
-                }
-                manga.year?.let {
-                    add(
-                        DetailTileData(
-                            icon = Icons.Outlined.CalendarMonth,
-                            label = R.string.detail_publication_date,
-                            value = it.toString(),
-                        ),
-                    )
-                }
-                manga.updatedAt?.let { timestamp ->
-                    add(
-                        DetailTileData(
-                            icon = Icons.Outlined.Schedule,
-                            label = R.string.detail_last_update,
-                            value = relativeTime(LocalContext.current, timestamp),
-                        ),
-                    )
-                }
-            }
-            if (tiles.isNotEmpty()) {
-                Spacer(Modifier.height(Spacing.lg))
-                // Facts wrap instead of being squeezed: a long date is never truncated to a
-                // scrap of text, and each tile keeps enough width for its own label.
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.screen),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    tiles.forEach { tile ->
-                        DetailInfoTile(tile = tile, modifier = Modifier.widthIn(min = 148.dp))
+                    // Chapter count and last update stay beside the cover, never in a block
+                    // of their own further down the page.
+                    if (chapterCount != null || manga.updatedAt != null) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+                        ) {
+                            chapterCount?.let { count ->
+                                HeroFact(
+                                    icon = Icons.Outlined.FormatListBulleted,
+                                    value = appString(R.string.detail_story_chapters) + " " + count,
+                                )
+                            }
+                            manga.updatedAt?.let { timestamp ->
+                                HeroFact(
+                                    icon = Icons.Outlined.Schedule,
+                                    value = relativeTime(LocalContext.current, timestamp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -869,6 +769,39 @@ private fun DetailHero(
     }
 }
 
+/** One compact fact under the title: a small icon and its value, never a whole tile. */
+@Composable
+private fun HeroFact(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(12.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The back and share buttons sit in one soft bubble, so the artwork stays the backdrop. */
+@Composable
+private fun HeroControlBubble(content: @Composable () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.34f),
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        content()
+    }
+}
+
 @Composable
 private fun HeroPill(
     container: Color,
@@ -881,53 +814,6 @@ private fun HeroPill(
             verticalAlignment = Alignment.CenterVertically,
             content = body,
         )
-    }
-}
-
-private data class DetailTileData(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val label: Int,
-    val value: String,
-)
-
-/** One real fact, laid out as a quiet tile; unknown facts are never rendered. */
-@Composable
-private fun DetailInfoTile(tile: DetailTileData, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = glassPanelFill(),
-        border = glassPanelBorder(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = tile.icon,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(7.dp))
-            Column {
-                Text(
-                    text = stringResource(tile.label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(
-                    text = tile.value,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -1217,6 +1103,13 @@ private fun ChapterRow(
         label = "chapterNewAlpha",
     )
 
+    val marked = selectionMode && selected
+    // Selection is the row's own surface: no box appears beside the chapter name.
+    val container by androidx.compose.animation.animateColorAsState(
+        targetValue = if (marked) scheme.primary.copy(alpha = 0.14f) else glassPanelFill(),
+        animationSpec = tween(160),
+        label = "chapterSelectionFill",
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1224,12 +1117,8 @@ private fun ChapterRow(
             .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(14.dp),
-        color = if (selected && selectionMode) {
-            scheme.primary.copy(alpha = 0.14f)
-        } else {
-            glassPanelFill()
-        },
-        border = if (selected && selectionMode) {
+        color = container,
+        border = if (marked) {
             androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.5f))
         } else {
             glassPanelBorder()
@@ -1242,11 +1131,6 @@ private fun ChapterRow(
                 .padding(start = Spacing.sm, end = 6.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selectionMode) {
-                Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(Spacing.xxs))
-            }
-
             // The number appears exactly once: in its own round chip.
             Surface(
                 shape = CircleShape,

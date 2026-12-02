@@ -601,6 +601,9 @@
     <string name="settings_hub_hint">Every option below opens its own section.</string>
     <string name="detail_open_source_page">Open source page</string>
     <string name="detail_link_copied">Link copied</string>
+    <string name="detail_title_copied">Title copied</string>
+    <string name="storage_delete_selected_title">Delete selected work?</string>
+    <string name="storage_delete_selected_message">The local files of %1$d works will be removed from this device. Your library and reading history stay as they are.</string>
     <string name="detail_link_unavailable">This work has no source address</string>
     <string name="search_filter_sort">Sort</string>
     <string name="search_filter_status">Status</string>
