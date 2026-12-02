@@ -36,7 +36,8 @@ import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.ui.components.EmptyState
 import com.mangaos.app.core.ui.components.ErrorState
-import com.mangaos.app.core.ui.components.MangaCardContext
+import com.mangaos.app.core.ui.components.ChapterBadge
+import com.mangaos.app.core.ui.components.MangaCardItem
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
@@ -144,13 +145,18 @@ fun LatestScreen(
                         )
                     }
                     is LatestUiState.Content -> MangaCollection(
-                        mangas = current.mangas,
+                        items = current.mangas.map { manga ->
+                            MangaCardItem(
+                                manga = manga,
+                                inLibrary = manga.key in libraryIds,
+                                // Only this feed knows the newest chapter and its date.
+                                chapter = ChapterBadge(manga.latestChapter, manga.updatedAt),
+                            )
+                        },
                         viewMode = viewMode,
                         onMangaClick = onMangaClick,
-                        context = MangaCardContext.LATEST,
                         gridState = gridState,
                         listState = listState,
-                        inLibrary = { it.key in libraryIds },
                         footer = {
                             FeedFooter(content = current, onRetry = viewModel::retryNextPage)
                         },
@@ -205,12 +211,11 @@ private fun SearchBody(
                     }
                 }
                 MangaCollection(
-                    mangas = searchState.mangas,
+                    items = searchState.mangas.map { manga -> MangaCardItem(manga) },
                     viewMode = viewMode,
                     onMangaClick = onMangaClick,
                     gridState = gridState,
                     listState = listState,
-                    context = MangaCardContext.SEARCH,
                     footer = footer,
                 )
             }

@@ -42,7 +42,7 @@ import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.UiState
 import com.mangaos.app.core.ui.components.EmptyState
 import com.mangaos.app.core.ui.components.ErrorState
-import com.mangaos.app.core.ui.components.MangaCardContext
+import com.mangaos.app.core.ui.components.MangaCardItem
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.MangaGridSkeleton
 import com.mangaos.app.core.ui.components.MangaListSkeleton
@@ -163,7 +163,9 @@ fun MangaListScreen(
                         )
                     } else {
                         MangaCollection(
-                            mangas = visible,
+                            items = visible.map { manga ->
+                                MangaCardItem(manga, inLibrary = manga.key in libraryIds)
+                            },
                             viewMode = viewMode,
                             onMangaClick = { manga ->
                                 if (selection.active) selection.toggle(manga.key) else onMangaClick(manga)
@@ -173,13 +175,7 @@ fun MangaListScreen(
                             },
                             gridState = gridState,
                             listState = listState,
-                            context = if (searchActive) {
-                                MangaCardContext.SEARCH
-                            } else {
-                                MangaCardContext.CATALOG
-                            },
                             selectedIds = selection.ids,
-                            inLibrary = { it.key in libraryIds },
                         )
                     }
                 }

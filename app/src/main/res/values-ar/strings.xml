@@ -627,4 +627,5 @@
     <string name="downloads_remove_selected_message">تبقى الفصول المنزّلة في مكتبتك المحلية. تُزال سجلات %1$d مهمة فقط.</string>
     <string name="notifications_delete_selected_title">حذف الإشعارات المحددة؟</string>
     <string name="notifications_delete_selected_message">ستُحذف %1$d إشعارًا.</string>
+    <string name="cd_library_mark">In your library</string>
 </resources>

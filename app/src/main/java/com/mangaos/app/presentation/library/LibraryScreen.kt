@@ -28,6 +28,7 @@ import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.EmptyState
+import com.mangaos.app.core.ui.components.MangaCardItem
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.SelectionActionButton
 import com.mangaos.app.core.ui.components.SelectionBar
@@ -104,7 +105,7 @@ fun LibraryScreen(
             else -> {
                 Box(modifier = Modifier.weight(1f)) {
                     MangaCollection(
-                        mangas = visible,
+                        items = visible.map { manga -> MangaCardItem(manga, inLibrary = true) },
                         viewMode = viewMode,
                         onMangaClick = { manga ->
                             if (selection.active) selection.toggle(manga.key) else onMangaClick(manga)

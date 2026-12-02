@@ -1,6 +1,7 @@
 package com.mangaos.app.core.ui.components
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.mangaos.app.R
@@ -25,7 +26,8 @@ fun mangaStatusColor(status: MangaStatus): Color {
     val scheme = MaterialTheme.colorScheme
     return when (status) {
         MangaStatus.ONGOING -> tokens.success
-        MangaStatus.COMPLETED -> scheme.secondary
+        // The one purple in the app, and only for a completed work.
+        MangaStatus.COMPLETED -> if (isSystemInDarkTheme()) Color(0xFFB9A0E8) else Color(0xFF6F4FA8)
         MangaStatus.HIATUS -> tokens.warning
         MangaStatus.CANCELLED -> scheme.error
         MangaStatus.UNKNOWN -> scheme.onSurfaceVariant

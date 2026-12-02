@@ -192,48 +192,48 @@ fun MangaGridSkeleton(modifier: Modifier = Modifier) {
             top = Spacing.xs,
             bottom = Spacing.xl,
         ),
-        verticalArrangement = Arrangement.spacedBy(MangaCardMetrics.gridVerticalGap),
-        horizontalArrangement = Arrangement.spacedBy(MangaCardMetrics.gridGap),
+        verticalArrangement = Arrangement.spacedBy(MangaCards.rowGap),
+        horizontalArrangement = Arrangement.spacedBy(MangaCards.gridGap),
         userScrollEnabled = false,
     ) {
         items(SKELETON_CARDS) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MangaCardMetrics.corner))
+                    .clip(RoundedCornerShape(MangaCards.radius))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 ShimmerBlock(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(MangaCardMetrics.CoverAspect),
+                        .aspectRatio(MangaCards.CoverAspect),
                     shape = RoundedCornerShape(
-                        topStart = MangaCardMetrics.corner,
-                        topEnd = MangaCardMetrics.corner,
-                        bottomStart = MangaCardMetrics.innerCorner,
-                        bottomEnd = MangaCardMetrics.innerCorner,
+                        topStart = MangaCards.radius,
+                        topEnd = MangaCards.radius,
+                        bottomStart = MangaCards.innerRadius,
+                        bottomEnd = MangaCards.innerRadius,
                     ),
                 )
-                Column(modifier = Modifier.padding(MangaCardMetrics.contentPadding)) {
+                Column(modifier = Modifier.padding(MangaCards.cardPadding)) {
                     ShimmerBlock(
                         modifier = Modifier
                             .fillMaxWidth(0.9f)
                             .height(12.dp),
                         shape = RoundedCornerShape(4.dp),
                     )
-                    Spacer(Modifier.height(MangaCardMetrics.titleMetaGap))
+                    Spacer(Modifier.height(Spacing.xs))
                     ShimmerBlock(
                         modifier = Modifier
                             .fillMaxWidth(0.6f)
                             .height(12.dp),
                         shape = RoundedCornerShape(4.dp),
                     )
-                    Spacer(Modifier.height(MangaCardMetrics.metaFooterGap))
+                    Spacer(Modifier.height(Spacing.xs))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ShimmerBlock(
                             modifier = Modifier
                                 .width(54.dp)
-                                .height(MangaCardMetrics.genreHeight),
+                                .height(8.dp),
                             shape = RoundedCornerShape(50),
                         )
                         Spacer(Modifier.weight(1f))
@@ -264,19 +264,19 @@ fun MangaListSkeleton(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MangaCardMetrics.corner))
+                    .clip(RoundedCornerShape(MangaCards.radius))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(MangaCardMetrics.listPadding),
+                    .padding(MangaCards.listPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShimmerBlock(
                     // Mirrors the real row's cover box exactly, so the list never jumps on load.
                     modifier = Modifier
-                        .width(MangaCardMetrics.listCoverWidth)
-                        .aspectRatio(MangaCardMetrics.CoverAspect),
-                    shape = RoundedCornerShape(MangaCardMetrics.innerCorner),
+                        .width(MangaCards.listCoverWidth)
+                        .aspectRatio(MangaCards.CoverAspect),
+                    shape = RoundedCornerShape(MangaCards.innerRadius),
                 )
-                Spacer(Modifier.width(MangaCardMetrics.listGap))
+                Spacer(Modifier.width(MangaCards.listSpacing))
                 Column(modifier = Modifier.weight(1f)) {
                     ShimmerBlock(
                         modifier = Modifier
@@ -291,7 +291,7 @@ fun MangaListSkeleton(modifier: Modifier = Modifier) {
                             .height(14.dp),
                         shape = RoundedCornerShape(4.dp),
                     )
-                    Spacer(Modifier.height(MangaCardMetrics.metaFooterGap))
+                    Spacer(Modifier.height(Spacing.xs))
                     ShimmerBlock(
                         modifier = Modifier
                             .width(52.dp)

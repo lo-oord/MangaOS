@@ -651,4 +651,5 @@
     <string name="downloads_remove_selected_message">Downloaded chapters stay in your local library. Only %1$d task records are removed.</string>
     <string name="notifications_delete_selected_title">Delete selected notifications?</string>
     <string name="notifications_delete_selected_message">%1$d notifications will be removed.</string>
+    <string name="cd_library_mark">In your library</string>
 </resources>

@@ -33,6 +33,7 @@ import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.EmptyState
+import com.mangaos.app.core.ui.components.MangaCardItem
 import com.mangaos.app.core.ui.components.MangaCollection
 import com.mangaos.app.core.ui.components.SelectionActionButton
 import com.mangaos.app.core.ui.components.SelectionBar
@@ -113,7 +114,9 @@ fun LocalStorageScreen(
         }
         Box(modifier = Modifier.weight(1f)) {
             MangaCollection(
-                mangas = mangas,
+                items = mangas.map { manga ->
+                    MangaCardItem(manga, inLibrary = manga.key in libraryIds)
+                },
                 viewMode = viewMode,
                 onMangaClick = { manga ->
                     if (selection.active) selection.toggle(manga.key) else onOpenWork(manga)
@@ -124,7 +127,6 @@ fun LocalStorageScreen(
                 gridState = gridState,
                 listState = listState,
                 selectedIds = selection.ids,
-                inLibrary = { it.key in libraryIds },
                 caption = { manga ->
                     Text(
                         text = stringResource(
