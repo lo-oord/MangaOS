@@ -27,6 +27,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # The release notes are written from the real history, so the changelog needs it all.
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
