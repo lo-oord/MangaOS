@@ -156,7 +156,6 @@ fun LatestScreen(
             }
         }
     }
-}
 
 @Composable
 private fun SearchBody(
