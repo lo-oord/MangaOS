@@ -215,14 +215,28 @@ jobs:
           cp artifacts/*/*.apk release-assets/
           cp artifacts/checksums-sha256.txt release-assets/
           ls -la release-assets
+          # The in-app update dialog shows this text, so it lists the real changes of the build.
+          {
+            echo "تحديث MangaOS إلى ${VERSION}."
+            echo
+            echo "### ما الجديد / What's new"
+            git log -15 --pretty=format:'- %s' --no-merges
+            echo
+            echo
+            echo "### التحقق / Verification"
+            echo "SHA-256 checksums are attached as checksums-sha256.txt."
+            echo "APKs: arm64-v8a, armeabi-v7a, x86_64 — the app installs the one for the device."
+          } > release-notes.md
+          head -40 release-notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "Release $TAG exists; replacing its assets."
+            echo "Release $TAG exists; replacing its assets and notes."
             gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --title "MangaOS ${VERSION}" --notes-file release-notes.md
           else
             echo "Creating the first release $TAG."
             gh release create "$TAG" release-assets/* \
               --title "MangaOS ${VERSION}" \
-              --generate-notes
+              --notes-file release-notes.md
           fi
           gh release view "$TAG" --json tagName,assets --jq '.tagName, (.assets[].name)'
 
