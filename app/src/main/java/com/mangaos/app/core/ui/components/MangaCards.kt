@@ -1,10 +1,8 @@
 package com.mangaos.app.core.ui.components
 
-import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -41,8 +39,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,10 +62,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -96,12 +93,15 @@ import com.mangaos.app.domain.model.MangaViewMode
  * The manga card system.
  *
  * One data model feeds two layouts. A screen decides which facts it actually has — the Latest feed
- * is the only one that supplies a chapter number and its publication date — and every card draws the
- * same way, so there is no per-screen layout variation hidden in shared components.
+ * is the only one that supplies a chapter number and its publication date — and every card draws
+ * them the same way, so there is no per-screen variation hidden in shared components.
  *
- * The cover is always the artwork: rounded, cropped, never squashed, and never covered by a large
- * label. Status, the chapter number, the library mark and the selection mark each take a small,
- * separate spot on it so two facts can never overlap.
+ * The artwork is a poster of its own: every corner rounded, lifted by a soft shadow, and never
+ * joined to the text by a shared container. Title, facts and genres sit below it on the page in
+ * the theme's own colours, which is what keeps a card readable in all eight themes and in AMOLED.
+ *
+ * The fact line is always reserved, so a card with a chapter number, a card with only a status and
+ * a card with neither still line up with their neighbours. No badge ever covers the cover.
  */
 
 /** Every measurement the cards use, so no screen introduces a near-miss value of its own. */
@@ -109,32 +109,45 @@ object MangaCards {
     /** The single cover proportion of the app, shared with skeletons and thumbnails. */
     val CoverAspect = Dimens.coverAspect
 
+    /** Corner of the artwork itself: all four corners, as a poster rather than a fused card. */
     val radius = 14.dp
-    val innerRadius = 10.dp
-    val gridMinWidth = 108.dp
-    val gridGap = 10.dp
-    val rowGap = 14.dp
-    val cardPadding = 8.dp
-    val titleGap = 6.dp
 
-    /** Two title lines are always reserved in the grid, so one-line names do not shorten cards. */
+    /** Corner of the list thumbnail, a little tighter because it is smaller. */
+    val innerRadius = 10.dp
+
+    val gridGap = 10.dp
+    val rowGap = 18.dp
+
+    /** Distance between the artwork and its text; zero would join them back together. */
+    val coverGap = 8.dp
+
+    /** The text block breathes inside the cover's edges instead of hugging them. */
+    val textPadding = 2.dp
+
+    /** Two title lines are always reserved, so one-line names do not shorten cards. */
     const val GridTitleLines = 2
     const val ListTitleLines = 2
     const val GenreItems = 2
 
-    val listCoverWidth = 62.dp
-    val listPadding = 8.dp
-    val listSpacing = 12.dp
-    val listMinHeight = 88.dp
-
-    val badgeHeight = 18.dp
-    val badgeInset = 6.dp
-    val markSize = 22.dp
+    /** Reserved height of the fact line and of the genre line, so rows stay level. */
+    val factLineHeight = 16.dp
+    val genreLineHeight = 16.dp
     val factIconSize = 12.dp
+    val factGap = 5.dp
+
+    val listCoverWidth = 68.dp
+    val listSpacing = 12.dp
+    val listMinHeight = 100.dp
+    val listPadding = 2.dp
+
+    val markSize = 22.dp
+    val markInset = 6.dp
     val pressScale = 0.98f
 
-    /** Three cards per row in landscape; portrait stays adaptive to the screen width. */
-    const val LandscapeColumns = 3
+    /** Phones show three covers across; wider screens step up in whole columns. */
+    const val PhoneColumns = 3
+    const val MediumColumns = 4
+    const val ExpandedColumns = 5
 }
 
 /** The newest chapter of a work, only ever supplied by the Latest feed. */
@@ -166,7 +179,6 @@ fun MangaGridCard(
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(MangaCards.radius)
     val interaction = remember { MutableInteractionSource() }
     val pressScale by cardPressScale(interaction)
 
@@ -178,27 +190,26 @@ fun MangaGridCard(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .frame(shape, selected)
+            .clip(RoundedCornerShape(MangaCards.radius))
             .then(clickModifier(onClick, onLongClick, interaction)),
     ) {
         Cover(
             item = item,
             selected = selected,
-            inset = MangaCards.badgeInset,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(MangaCards.CoverAspect),
         )
+        Spacer(Modifier.height(MangaCards.coverGap))
         Column(
             modifier = Modifier.padding(
-                start = MangaCards.cardPadding,
-                end = MangaCards.cardPadding,
-                top = MangaCards.cardPadding,
-                bottom = MangaCards.cardPadding,
+                start = MangaCards.textPadding,
+                end = MangaCards.textPadding,
+                bottom = MangaCards.textPadding,
             ),
         ) {
             Title(item.manga.title, MangaCards.GridTitleLines)
-            ChapterDate(item.chapter)
+            FactLine(item)
             Genres(item.manga)
         }
     }
@@ -217,7 +228,6 @@ fun MangaListCard(
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(MangaCards.radius)
     val interaction = remember { MutableInteractionSource() }
     val pressScale by cardPressScale(interaction)
 
@@ -229,40 +239,27 @@ fun MangaListCard(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .frame(shape, selected)
+            .clip(RoundedCornerShape(MangaCards.radius))
             .then(clickModifier(onClick, onLongClick, interaction))
             .heightIn(min = MangaCards.listMinHeight)
             .padding(MangaCards.listPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        Cover(
+            item = item,
+            selected = selected,
+            compact = true,
             modifier = Modifier
                 .width(MangaCards.listCoverWidth)
-                .aspectRatio(MangaCards.CoverAspect)
-                .clip(RoundedCornerShape(MangaCards.innerRadius))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        ) {
-            MangaCoverArt(manga = item.manga, modifier = Modifier.fillMaxSize())
-            if (selected) {
-                SelectionBubble(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp),
-                )
-            }
-        }
+                .aspectRatio(MangaCards.CoverAspect),
+        )
 
         Spacer(Modifier.width(MangaCards.listSpacing))
 
         Column(modifier = Modifier.weight(1f)) {
             Title(item.manga.title, MangaCards.ListTitleLines)
-            // In the list the chapter number and its date sit beside the text, never on the cover.
-            ListFacts(item)
-        }
-
-        if (item.inLibrary) {
-            Spacer(Modifier.width(Spacing.xs))
-            LibraryMark(size = 20.dp)
+            FactLine(item)
+            Genres(item.manga)
         }
     }
 }
@@ -275,59 +272,19 @@ fun MangaListCard(
 private fun Cover(
     item: MangaCardItem,
     selected: Boolean,
-    inset: Dp,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(
-        topStart = MangaCards.radius,
-        topEnd = MangaCards.radius,
-        bottomStart = MangaCards.innerRadius,
-        bottomEnd = MangaCards.innerRadius,
-    )
-    // A saved work keeps its full cover, just a shade quieter, so the shelf reads at a glance.
-    val artAlpha by animateFloatAsState(
-        targetValue = if (item.inLibrary) 0.88f else 1f,
-        animationSpec = tween(MangaMotion.Standard),
-        label = "coverLibraryAlpha",
-    )
-    val status = item.manga.status.takeIf { it != MangaStatus.UNKNOWN }
+    val shape = RoundedCornerShape(if (compact) MangaCards.innerRadius else MangaCards.radius)
 
     Box(
         modifier = modifier
+            .shadow(elevation = 3.dp, shape = shape)
             .clip(shape)
             .background(scheme.surfaceContainerHigh),
     ) {
-        MangaCoverArt(
-            manga = item.manga,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = artAlpha },
-        )
-
-        status?.let { value ->
-            StatusBadge(
-                status = value,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(inset),
-            )
-        }
-
-        item.chapter?.label?.let { label ->
-            ChapterBubble(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(inset),
-            ) {
-                Text(
-                    text = "#$label",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-        }
+        MangaCoverArt(manga = item.manga, modifier = Modifier.fillMaxSize())
 
         AnimatedVisibility(
             visible = item.inLibrary,
@@ -337,7 +294,7 @@ private fun Cover(
                 scaleOut(tween(MangaMotion.Fast), targetScale = 0.7f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(inset),
+                .padding(MangaCards.markInset),
         ) {
             LibraryMark(size = MangaCards.markSize)
         }
@@ -346,64 +303,14 @@ private fun Cover(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .border(2.dp, scheme.primary, RoundedCornerShape(MangaCards.innerRadius)),
+                    .border(2.dp, scheme.primary, shape),
             )
             SelectionBubble(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(inset),
+                    .padding(MangaCards.markInset),
             )
         }
-    }
-}
-
-/** The work's state as a small translucent badge; an unknown state is never drawn. */
-@Composable
-private fun StatusBadge(status: MangaStatus, modifier: Modifier = Modifier) {
-    val color = mangaStatusColor(status)
-    Surface(
-        modifier = modifier.height(MangaCards.badgeHeight),
-        shape = RoundedCornerShape(50),
-        color = Color.Black.copy(alpha = 0.55f),
-        contentColor = Color.White,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(color, CircleShape),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = appString(mangaStatusLabel(status)),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-/** The newest chapter on the cover. It is dark in every theme because it sits on a picture. */
-@Composable
-private fun ChapterBubble(
-    modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    Surface(
-        modifier = modifier.height(MangaCards.badgeHeight),
-        shape = RoundedCornerShape(50),
-        color = Color.Black.copy(alpha = 0.55f),
-        contentColor = Color.White,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
     }
 }
 
@@ -430,7 +337,7 @@ private fun LibraryMark(size: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun SelectionBubble(modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.size(22.dp),
+        modifier = modifier.size(MangaCards.markSize),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -463,28 +370,16 @@ private fun Title(text: String, lines: Int) {
     )
 }
 
-/** The publication age of the newest chapter; grid only, and only when the source gave a date. */
-@Composable
-private fun ChapterDate(chapter: ChapterBadge?) {
-    val timestamp = chapter?.takeIf { it.hasDate }?.publishedAt ?: return
-    val current = LocalContext.current
-    val label = remember(timestamp, current) { relativeTimeCompact(current, timestamp) }
-    Spacer(Modifier.height(3.dp))
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
 /**
- * The list's own line: the chapter number and its date beside the text, then the status. Nothing is
- * drawn when the work has neither a chapter nor a state, so a row is never padded with blanks.
+ * One reserved line of facts under the title.
+ *
+ * The Latest feed supplies a chapter number and a date, so that pair is drawn there. Every other
+ * screen has neither, so the work's state takes the line instead. The height is held either way,
+ * which is why cards with and without a chapter still line up. The colours come from the theme,
+ * never from a fixed overlay, so the line is readable on every palette.
  */
 @Composable
-private fun ListFacts(item: MangaCardItem) {
+private fun FactLine(item: MangaCardItem, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val number = item.chapter?.label
     val timestamp = item.chapter?.takeIf { it.hasDate }?.publishedAt
@@ -492,67 +387,76 @@ private fun ListFacts(item: MangaCardItem) {
     val date = timestamp?.let { remember(it, current) { relativeTimeCompact(current, it) } }
     val status = item.manga.status.takeIf { it != MangaStatus.UNKNOWN }
 
-    if (number == null && date == null && status == null) {
-        Genres(item.manga)
-        return
-    }
-
-    Spacer(Modifier.height(2.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        status?.let { value ->
-            val color = mangaStatusColor(value)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = MangaCards.factLineHeight),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (number != null || date != null) {
+            number?.let { label ->
+                Text(
+                    text = "#$label",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+            if (number != null && date != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(horizontal = MangaCards.factGap),
+                )
+            }
+            date?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else if (status != null) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .background(color, CircleShape),
+                    .background(mangaStatusColor(status), CircleShape),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(MangaCards.factGap))
             Text(
-                text = appString(mangaStatusLabel(value)),
+                text = appString(mangaStatusLabel(status)),
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        number?.let { label ->
-            Text(
-                text = "#$label",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        date?.let { label ->
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
-    Genres(item.manga)
 }
 
 /**
- * Up to two genres on one quiet line, smaller than the title. A work without genres simply has no
- * line, instead of a reserved strip that would leave a card looking half-empty.
+ * Up to two genres on one quiet line, smaller than the title. The line keeps its height even when
+ * a work has no genres, so the reserved fact line above it lines up across the row.
  */
 @Composable
 private fun Genres(manga: Manga) {
     val genres = remember(manga.genres) { displayGenres(manga.genres, MangaCards.GenreItems) }
-    if (genres.isEmpty()) return
-    Spacer(Modifier.height(3.dp))
+    Spacer(Modifier.height(Spacing.xxs))
+    if (genres.isEmpty()) {
+        Spacer(Modifier.height(MangaCards.genreLineHeight))
+        return
+    }
     Text(
         text = genres.joinToString(" · "),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.heightIn(min = MangaCards.genreLineHeight),
     )
 }
 
@@ -563,22 +467,6 @@ private fun compactChapter(raw: String): String =
 /* --------------------------------------------------------------------------------------- */
 /* Frame and interaction                                                                   */
 /* --------------------------------------------------------------------------------------- */
-
-@Composable
-private fun Modifier.frame(shape: Shape, selected: Boolean): Modifier {
-    val scheme = MaterialTheme.colorScheme
-    // The same hairline as before: the cover supplies the colour, the frame only holds the text.
-    return this
-        .clip(shape)
-        .background(scheme.surfaceContainerLow)
-        .then(
-            if (selected) {
-                Modifier.border(2.dp, scheme.primary, shape)
-            } else {
-                Modifier
-            },
-        )
-}
 
 /** One tiny press scale is the whole acknowledgement: no neighbour moves, the grid never reflows. */
 @Composable
@@ -630,16 +518,18 @@ private fun clickModifier(
 /* --------------------------------------------------------------------------------------- */
 
 /**
- * The column count every manga grid uses. Landscape is three across as a rule; portrait keeps
- * [MangaCards.gridMinWidth] as its minimum and adapts to the actual width.
+ * The column count every manga grid uses, measured from the available width rather than the
+ * orientation: a phone always shows three covers across (portrait or landscape), a small tablet
+ * four and a large one five. It is fixed, so the grid never silently drops to two columns on a
+ * narrow device and every row has the same rhythm.
  */
 @Composable
 fun mangaGridColumns(): GridCells {
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    return if (landscape) {
-        GridCells.Fixed(MangaCards.LandscapeColumns)
-    } else {
-        GridCells.Adaptive(minSize = MangaCards.gridMinWidth)
+    val width = LocalConfiguration.current.screenWidthDp
+    return when {
+        width < 600 -> GridCells.Fixed(MangaCards.PhoneColumns)
+        width < 840 -> GridCells.Fixed(MangaCards.MediumColumns)
+        else -> GridCells.Fixed(MangaCards.ExpandedColumns)
     }
 }
 
@@ -661,7 +551,7 @@ fun MangaGrid(
         contentPadding = PaddingValues(
             start = Spacing.screen,
             end = Spacing.screen,
-            top = Spacing.xs,
+            top = Spacing.sm,
             bottom = Spacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(MangaCards.rowGap),
@@ -704,7 +594,7 @@ fun MangaList(
         contentPadding = PaddingValues(
             start = Spacing.screen,
             end = Spacing.screen,
-            top = Spacing.xs,
+            top = Spacing.sm,
             bottom = Spacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),

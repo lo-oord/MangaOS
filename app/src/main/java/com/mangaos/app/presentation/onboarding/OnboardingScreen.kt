@@ -8,7 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -59,8 +61,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,11 +82,12 @@ import com.mangaos.app.core.designsystem.AppTheme
 import com.mangaos.app.core.designsystem.GlassSurface
 import com.mangaos.app.core.designsystem.IconRole
 import com.mangaos.app.core.designsystem.MangaGlass
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.designsystem.MangaOsIcons
 import com.mangaos.app.core.designsystem.Spacing
-import com.mangaos.app.core.designsystem.glassPanelBorder
 import com.mangaos.app.core.designsystem.glassPanelFill
 import com.mangaos.app.core.designsystem.themeSwatches
+import com.mangaos.app.core.ui.Haptics
 import com.mangaos.app.core.ui.LocalReduceMotion
 import com.mangaos.app.core.ui.components.AppLogo
 import com.mangaos.app.core.ui.components.PrimaryButton
@@ -126,8 +135,18 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     }
 
     if (!ready) {
+        // The wizard reads its saved answers before it can draw a step; that moment gets the
+        // brand and one quiet spinner instead of a bare progress circle on an empty page.
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                AppLogo(size = 64.dp)
+                Spacer(Modifier.height(Spacing.lg))
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
         return
     }
@@ -159,7 +178,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AppLogo(size = 66.dp)
+                AppLogo(size = 60.dp)
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
                     text = stringResource(R.string.app_name),
@@ -352,26 +371,53 @@ private fun StepScaffold(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun StepHeader(@StringRes title: Int, @StringRes subtitle: Int) {
-    Text(
-        text = stringResource(title),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Spacer(Modifier.height(4.dp))
-    Text(
-        text = stringResource(subtitle),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(Spacing.md))
+private fun StepHeader(@StringRes title: Int, @StringRes subtitle: Int, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // One accented tile per step: it gives the wizard a heading that is not just text and
+        // tells the reader at a glance which part of the setup they are in.
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .background(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    RoundedCornerShape(13.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(
+                icon = icon,
+                contentDescription = null,
+                role = IconRole.Primary,
+                size = 21.dp,
+            )
+        }
+        Spacer(Modifier.width(Spacing.md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = stringResource(subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Spacer(Modifier.height(Spacing.lg))
 }
 
 @Composable
 private fun LanguageStep(selected: String, onSelect: (String) -> Unit) {
     StepScaffold {
-        StepHeader(R.string.onboarding_language_title, R.string.onboarding_language_subtitle)
+        StepHeader(
+            R.string.onboarding_language_title,
+            R.string.onboarding_language_subtitle,
+            icon = MangaOsIcons.language,
+        )
         languageOptions().forEach { option ->
             val active = option.code == selected
             SelectionSurface(active = active, onClick = { onSelect(option.code) }) {
@@ -402,28 +448,32 @@ private fun LanguageStep(selected: String, onSelect: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemeStep(selected: AppTheme, onSelect: (AppTheme) -> Unit) {
     val dark = isSystemInDarkTheme()
     StepScaffold {
-        StepHeader(R.string.onboarding_theme_title, R.string.onboarding_theme_subtitle)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            maxItemsInEachRow = 2,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            AppTheme.entries.forEach { theme ->
-                ThemePreviewCard(
-                    theme = theme,
-                    label = stringResource(themeTitle(theme)),
-                    dark = dark,
-                    active = theme == selected,
-                    onClick = { onSelect(theme) },
-                    modifier = Modifier.weight(1f),
-                )
+        StepHeader(
+            R.string.onboarding_theme_title,
+            R.string.onboarding_theme_subtitle,
+            icon = MangaOsIcons.palette,
+        )
+        // Two equal cards per row, laid out explicitly: a row of weights inside a wrapping
+        // FlowRow could leave a half-width card whenever the count changed.
+        AppTheme.entries.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                pair.forEach { theme ->
+                    ThemePreviewCard(
+                        theme = theme,
+                        label = stringResource(themeTitle(theme)),
+                        dark = dark,
+                        active = theme == selected,
+                        onClick = { onSelect(theme) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
+            Spacer(Modifier.height(Spacing.sm))
         }
     }
 }
@@ -436,7 +486,11 @@ private fun StorageStep(
     onPickFolder: () -> Unit,
 ) {
     StepScaffold {
-        StepHeader(R.string.onboarding_storage_title, R.string.onboarding_storage_subtitle)
+        StepHeader(
+            R.string.onboarding_storage_title,
+            R.string.onboarding_storage_subtitle,
+            icon = MangaOsIcons.storage,
+        )
 
         SelectionSurface(
             active = state.storageChoice == StorageChoice.DEFAULT,
@@ -506,17 +560,25 @@ private fun StorageStep(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = stringResource(
-                        if (state.folderUri == null) {
-                            R.string.onboarding_storage_pick
-                        } else {
-                            R.string.onboarding_storage_change
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (state.folderUri == null) {
+                                R.string.onboarding_storage_pick
+                            } else {
+                                R.string.onboarding_storage_change
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
@@ -534,33 +596,65 @@ private fun StorageStep(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GenresStep(selected: Set<String>, onToggle: (String) -> Unit) {
+    val view = LocalView.current
+    val reduceMotion = LocalReduceMotion.current
     StepScaffold {
-        StepHeader(R.string.onboarding_genres_title, R.string.onboarding_genres_subtitle)
+        StepHeader(
+            R.string.onboarding_genres_title,
+            R.string.onboarding_genres_subtitle,
+            icon = MangaOsIcons.genreFantasy,
+        )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             modifier = Modifier.fillMaxWidth(),
         ) {
             genreOptions.forEach { option ->
                 val active = option.id in selected
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (active) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                // Every colour is animated, so tapping a chip tints it instead of swapping it
+                // for a different-looking one. The content colour is the accent itself, which
+                // stays readable on the tinted pane in every theme and in AMOLED.
+                val fill by animateColorAsState(
+                    targetValue = if (active) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                     } else {
                         glassPanelFill()
                     },
-                    border = if (active) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+                    label = "genreFill",
+                )
+                val stroke by animateColorAsState(
+                    targetValue = if (active) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                     } else {
-                        glassPanelBorder()
+                        MaterialTheme.colorScheme.outlineVariant
                     },
+                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+                    label = "genreStroke",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+                    label = "genreContent",
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = fill,
+                    border = BorderStroke(1.dp, stroke),
                     modifier = Modifier
-                        .animateContentSize()
-                        .clickable { onToggle(option.id) },
+                        .heightIn(min = 38.dp)
+                        .semantics { this.selected = active }
+                        .clickable(role = Role.Checkbox) {
+                            Haptics.tap(view)
+                            onToggle(option.id)
+                        },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppIcon(
@@ -568,17 +662,13 @@ private fun GenresStep(selected: Set<String>, onToggle: (String) -> Unit) {
                             contentDescription = null,
                             role = IconRole.Muted,
                             active = active,
-                            size = 15.dp,
+                            size = 16.dp,
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(option.label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (active) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = contentColor,
                             maxLines = 1,
                         )
                     }
@@ -590,33 +680,79 @@ private fun GenresStep(selected: Set<String>, onToggle: (String) -> Unit) {
 
 @Composable
 private fun TypesStep(selected: Set<String>, onToggle: (String) -> Unit) {
+    val view = LocalView.current
+    val reduceMotion = LocalReduceMotion.current
     StepScaffold {
-        StepHeader(R.string.onboarding_types_title, R.string.onboarding_types_subtitle)
-        contentTypeOptions.forEach { option ->
-            val active = option.id in selected
-            SelectionSurface(active = active, onClick = { onToggle(option.id) }) {
-                Row(
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
+        StepHeader(
+            R.string.onboarding_types_title,
+            R.string.onboarding_types_subtitle,
+            icon = MangaOsIcons.library,
+        )
+        // Three tiles side by side: the whole choice fits on one line, which is what makes this
+        // step feel immediate instead of like another list to scroll.
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            contentTypeOptions.forEach { option ->
+                val active = option.id in selected
+                val fill by animateColorAsState(
+                    targetValue = if (active) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    } else {
+                        glassPanelFill()
+                    },
+                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+                    label = "typeFill",
+                )
+                val stroke by animateColorAsState(
+                    targetValue = if (active) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+                    label = "typeStroke",
+                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = fill,
+                    border = BorderStroke(1.dp, stroke),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 104.dp)
+                        .semantics { this.selected = active }
+                        .clickable(role = Role.Checkbox) {
+                            Haptics.tap(view)
+                            onToggle(option.id)
+                        },
                 ) {
-                    AppIcon(
-                        icon = option.icon,
-                        contentDescription = null,
-                        role = IconRole.Muted,
-                        active = active,
-                        size = 20.dp,
-                    )
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text(
-                        text = stringResource(option.label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SelectionMark(active = active)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.sm, vertical = Spacing.lg),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        AppIcon(
+                            icon = option.icon,
+                            contentDescription = null,
+                            role = IconRole.Muted,
+                            active = active,
+                            size = 26.dp,
+                        )
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            text = stringResource(option.label),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        SelectionMark(active = active)
+                    }
                 }
             }
-            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }
@@ -624,7 +760,11 @@ private fun TypesStep(selected: Set<String>, onToggle: (String) -> Unit) {
 @Composable
 private fun NotificationsStep(enabled: Boolean, onChange: (Boolean) -> Unit) {
     StepScaffold {
-        StepHeader(R.string.onboarding_notifications_title, R.string.onboarding_notifications_desc)
+        StepHeader(
+            R.string.onboarding_notifications_title,
+            R.string.onboarding_notifications_desc,
+            icon = MangaOsIcons.notification,
+        )
         SelectionSurface(active = enabled, onClick = { onChange(!enabled) }) {
             Row(
                 modifier = Modifier.padding(Spacing.md),
@@ -669,24 +809,40 @@ private fun SelectionSurface(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val view = LocalView.current
+    val reduceMotion = LocalReduceMotion.current
     // Every option is the same glass pane as the card it sits on; the selected one is tinted
-    // with the accent instead of switching to an opaque container.
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (active) {
+    // with the accent instead of switching to an opaque container. Fill and hairline animate,
+    // so a tap reads as a state change rather than a redraw.
+    val fill by animateColorAsState(
+        targetValue = if (active) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         } else {
             glassPanelFill()
         },
-        border = if (active) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+        label = "selectionFill",
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
         } else {
-            glassPanelBorder()
+            MaterialTheme.colorScheme.outlineVariant
         },
+        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+        label = "selectionStroke",
+    )
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this.selected = active }
+            .clickable(role = Role.RadioButton) {
+                Haptics.tap(view)
+                onClick()
+            },
+        shape = RoundedCornerShape(16.dp),
+        color = fill,
+        border = BorderStroke(1.dp, stroke),
         content = content,
     )
 }
@@ -729,17 +885,35 @@ private fun ThemePreviewCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
+    val reduceMotion = LocalReduceMotion.current
     val swatches = remember(theme, dark) { themeSwatches(theme, dark) }
+    // The label sits on this theme's own preview background, so its colour is derived from that
+    // background's luminance — not from whether the system is dark. A light theme previewed while
+    // the phone is dark used to get white text on a near-white card and disappear.
+    val onPreview = remember(swatches.background) {
+        if (swatches.background.luminance() < 0.5f) Color.White else Color.Black
+    }
+    val strokeWidth by animateDpAsState(
+        targetValue = if (active) 2.dp else 1.dp,
+        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+        label = "themeStrokeWidth",
+    )
+    val strokeColor by animateColorAsState(
+        targetValue = if (active) swatches.accent else swatches.surface.copy(alpha = 0.85f),
+        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+        label = "themeStroke",
+    )
     Surface(
         modifier = modifier
-            .animateContentSize()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+            .semantics { this.selected = active }
+            .clickable(role = Role.RadioButton) {
+                Haptics.tap(view)
+                onClick()
+            },
+        shape = RoundedCornerShape(16.dp),
         color = swatches.background,
-        border = BorderStroke(
-            if (active) 2.dp else 1.dp,
-            if (active) swatches.accent else swatches.surface,
-        ),
+        border = BorderStroke(strokeWidth, strokeColor),
     ) {
         Column(modifier = Modifier.padding(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -755,30 +929,49 @@ private fun ThemePreviewCard(
                         .background(swatches.surface, CircleShape),
                 )
                 Spacer(Modifier.weight(1f))
-                if (active) {
-                    AppIcon(
-                        icon = Icons.Outlined.Check,
+                AnimatedVisibility(visible = active) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
                         contentDescription = null,
-                        role = IconRole.Primary,
-                        size = 16.dp,
-                        modifier = Modifier,
+                        tint = swatches.accent,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
             Spacer(Modifier.height(Spacing.sm))
+            // A miniature page: one accent bar and one quiet line, so the palette is read as a
+            // screen rather than as two dots.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .background(swatches.surface, RoundedCornerShape(6.dp)),
-            )
+                    .height(34.dp)
+                    .background(swatches.surface, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 7.dp, vertical = 8.dp),
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(4.dp)
+                            .background(swatches.accent.copy(alpha = 0.9f), RoundedCornerShape(2.dp)),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.35f)
+                            .height(3.dp)
+                            .background(onPreview.copy(alpha = 0.35f), RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (dark) Color.White.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.85f),
+                color = onPreview.copy(alpha = 0.92f),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Start,
             )
         }

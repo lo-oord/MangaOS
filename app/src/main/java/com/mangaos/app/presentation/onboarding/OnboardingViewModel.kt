@@ -1,8 +1,12 @@
 package com.mangaos.app.presentation.onboarding
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mangaos.app.core.designsystem.AppTheme
@@ -43,7 +47,25 @@ class OnboardingViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            _state.value = settings.onboardingState.first()
+            val saved = settings.onboardingState.first()
+            // The switch has to show what the device will actually do. Android 13+ needs a
+            // runtime grant for notifications, so a wizard that resumes with it "on" without
+            // that grant would promise something the app cannot deliver; it opens off instead
+            // and the reader turning it on is what asks for the permission.
+            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+            val state = if (!canNotify && saved.notificationsEnabled) {
+                saved.copy(notificationsEnabled = false)
+            } else {
+                saved
+            }
+            _state.value = state
+            if (state != saved) {
+                settings.updateOnboarding { it.copy(notificationsEnabled = false) }
+            }
             _ready.value = true
         }
     }
