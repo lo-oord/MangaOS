@@ -215,7 +215,6 @@ fun LatestScreen(
                                 onMangaClick = onMangaClick,
                                 onToggleLibrary = { manga -> ServiceLocator.library.toggle(manga) },
                                 gridState = gridState,
-                                onLoadMore = viewModel::loadMore,
                                 onRetryNextPage = viewModel::retryNextPage,
                                 onOpenSources = onOpenSources,
                             )
@@ -238,7 +237,6 @@ private fun HomeContent(
     onMangaClick: (Manga) -> Unit,
     onToggleLibrary: (Manga) -> Unit,
     gridState: LazyGridState,
-    onLoadMore: () -> Unit,
     onRetryNextPage: () -> Unit,
     onOpenSources: () -> Unit,
 ) {
@@ -369,9 +367,6 @@ private fun HomeContent(
             }
         }
 
-        if (content.loadingMore) {
-            LaunchedEffect(content.loadingMore) { onLoadMore() }
-        }
     }
 }
 

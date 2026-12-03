@@ -119,8 +119,8 @@ fun MainScaffold(
         if (preferences.restoreLastScreen) {
             val saved = ServiceLocator.settings.lastDestination.first()
             val target = PrimaryDestination.forRoute(saved)
-            if (target != null && saved != currentRoute) {
-                navController.navigate(saved) {
+            if (target != null && target.route != currentRoute) {
+                navController.navigate(target.route) {
                     popUpTo(PrimaryDestination.LATEST.route) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
