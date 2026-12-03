@@ -55,6 +55,7 @@ import com.mangaos.app.core.designsystem.IconRole
 import com.mangaos.app.core.designsystem.MangaOsIcons
 import com.mangaos.app.core.designsystem.MangaGlass
 import com.mangaos.app.core.designsystem.Spacing
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.ui.LocalReduceMotion
 import com.mangaos.app.core.ui.components.AppLogo
 import com.mangaos.app.core.ui.components.AppTextField
@@ -131,14 +132,14 @@ fun AuthScreen(onSignedIn: () -> Unit = {}) {
                         AnimatedContent(
                             targetState = stage,
                             transitionSpec = {
-                                val duration = if (reduceMotion) 0 else 240
+                                val duration = MangaMotion.duration(240, reduceMotion)
                                 val forward = targetState.ordinal >= initialState.ordinal
                                 val enter = fadeIn(tween(duration)) + slideInHorizontally(
                                     animationSpec = tween(duration),
                                 ) { width -> if (forward) width / 6 else -width / 6 }
-                                val exit = fadeOut(tween(if (reduceMotion) 0 else 140)) +
+                                val exit = fadeOut(tween(MangaMotion.duration(140, reduceMotion))) +
                                     slideOutHorizontally(
-                                        animationSpec = tween(if (reduceMotion) 0 else 140),
+                                        animationSpec = tween(MangaMotion.duration(140, reduceMotion)),
                                     ) { width -> if (forward) -width / 6 else width / 6 }
                                 enter togetherWith exit
                             },

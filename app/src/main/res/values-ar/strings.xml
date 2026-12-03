@@ -660,4 +660,8 @@
     <string name="update_failed_message">فشل التنزيل. تحقّق من اتصالك وأعد المحاولة.</string>
     <string name="update_progress_label">جارٍ تنزيل التحديث</string>
     <string name="update_permission_note">قد يطلب Android السماح بتثبيت التطبيقات من MangaOS.</string>
+    <string name="search_filter_clear">مسح عوامل التصفية</string>
+    <string name="search_clear">مسح البحث</string>
+    <string name="settings_notifications_permission_denied">الإشعارات محظورة. اسمح بها من إعدادات أندرويد لتصلك التنبيهات.</string>
+    <string name="settings_interaction_reduce_motion_desc">إيقاف الانتقالات والتأثيرات المتحركة.</string>
 </resources>

@@ -1,7 +1,6 @@
 package com.mangaos.app.core.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,9 +35,13 @@ import com.mangaos.app.core.ui.LocalReduceMotion
  * The single header used by every main screen: same height, same alignment,
  * same icon treatment, so no page looks like it was designed separately.
  *
- * When a screen registers a search through [TopBarSearchConnection], the bar shows one search
- * icon. Tapping it swaps the title for the field inside the same row — the page below keeps its
- * state, its scroll position and its composition.
+ * The bar reads from the title outwards: the page's own controls first (for example the
+ * grid/list switch) and the search button last, directly after them, in both LTR and RTL. The
+ * search button never jumps ahead of the page controls, and it stays in the same place while
+ * the field is open so the bar never reflows.
+ *
+ * When a screen registers a search through [TopBarSearchConnection], the title gives way to the
+ * field in place; the page below keeps its state, scroll position and composition.
  */
 @Composable
 fun AppTopBar(
@@ -53,7 +56,8 @@ fun AppTopBar(
     val binding = search?.binding
     val searching = binding != null && search?.expanded == true
     val reduceMotion = LocalReduceMotion.current
-    val duration = if (reduceMotion) 0 else MangaMotion.Standard
+    val duration = MangaMotion.duration(MangaMotion.Standard, reduceMotion)
+    val exitDuration = MangaMotion.duration(MangaMotion.Fast, reduceMotion)
 
     Row(
         modifier = modifier
@@ -73,7 +77,7 @@ fun AppTopBar(
                         slideInHorizontally(tween(duration)) { width ->
                             if (searching) width / 8 else -width / 8
                         }
-                    val exit = fadeOut(tween(if (reduceMotion) 0 else MangaMotion.Fast)) +
+                    val exit = fadeOut(tween(exitDuration)) +
                         slideOutHorizontally(tween(duration)) { width ->
                             if (searching) -width / 8 else width / 8
                         }
@@ -111,21 +115,16 @@ fun AppTopBar(
                 }
             }
         }
-        // The page's own controls fade out while typing instead of shifting the field sideways.
-        AnimatedVisibility(
-            visible = !searching,
-            enter = fadeIn(tween(duration)),
-            exit = fadeOut(tween(if (reduceMotion) 0 else MangaMotion.Fast)),
+        // One cluster, in one order: the page's controls, then the search button at the end.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
-            )
-        }
-        // The icon exists only where a screen actually searches; other pages show none.
-        val controller = search
-        if (controller != null && binding != null) {
-            TopBarSearchToggle(controller = controller)
+            actions()
+            val controller = search
+            if (controller != null && binding != null) {
+                TopBarSearchToggle(controller = controller)
+            }
         }
     }
 }

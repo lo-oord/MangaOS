@@ -684,4 +684,8 @@
     <string name="update_failed_message">The download failed. Check your connection and try again.</string>
     <string name="update_progress_label">Downloading the update</string>
     <string name="update_permission_note">Android may ask you to allow installing apps from MangaOS.</string>
+    <string name="search_filter_clear">Clear filters</string>
+    <string name="search_clear">Clear search</string>
+    <string name="settings_notifications_permission_denied">Notifications are blocked. Allow them in Android settings to get alerts.</string>
+    <string name="settings_interaction_reduce_motion_desc">Stops transitions, ripples and other moving effects.</string>
 </resources>

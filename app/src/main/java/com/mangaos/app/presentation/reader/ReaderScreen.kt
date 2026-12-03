@@ -102,6 +102,7 @@ import com.mangaos.app.core.util.findActivity
 import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.designsystem.glassPanelFill
 import com.mangaos.app.core.session.ReaderSession
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.ui.LocalReduceMotion
 import com.mangaos.app.domain.model.Chapter
 import com.mangaos.app.domain.model.ImageFit
@@ -350,8 +351,8 @@ fun ReaderScreen(
     val chapterTotal = chapterPages.size
     val loadFraction = if (chapterTotal == 0) 0f else chapterDone.toFloat() / chapterTotal
 
-    val enterSpec = tween<Float>(if (reduceMotion) 0 else 170)
-    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(if (reduceMotion) 0 else 170)
+    val enterSpec = tween<Float>(MangaMotion.duration(170, reduceMotion))
+    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(MangaMotion.duration(170, reduceMotion))
 
     Box(
         modifier = modifier
@@ -496,8 +497,8 @@ fun ReaderScreen(
         AnimatedVisibility(
             visible = controlsVisible && settings.showTopBar,
             enter = fadeIn(enterSpec) + slideInVertically(slideSpec) { -it / 3 },
-            exit = fadeOut(tween(if (reduceMotion) 0 else 130)) +
-                slideOutVertically(tween(if (reduceMotion) 0 else 130)) { -it / 3 },
+            exit = fadeOut(tween(MangaMotion.duration(130, reduceMotion))) +
+                slideOutVertically(tween(MangaMotion.duration(130, reduceMotion))) { -it / 3 },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             ReaderTopBar(
@@ -515,7 +516,7 @@ fun ReaderScreen(
         AnimatedVisibility(
             visible = previousChapterLoading,
             enter = fadeIn(enterSpec),
-            exit = fadeOut(tween(if (reduceMotion) 0 else 130)),
+            exit = fadeOut(tween(MangaMotion.duration(130, reduceMotion))),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -548,8 +549,8 @@ fun ReaderScreen(
         AnimatedVisibility(
             visible = controlsVisible && settings.showBottomBar,
             enter = fadeIn(enterSpec) + slideInVertically(slideSpec) { it / 4 },
-            exit = fadeOut(tween(if (reduceMotion) 0 else 130)) +
-                slideOutVertically(tween(if (reduceMotion) 0 else 130)) { it / 4 },
+            exit = fadeOut(tween(MangaMotion.duration(130, reduceMotion))) +
+                slideOutVertically(tween(MangaMotion.duration(130, reduceMotion))) { it / 4 },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             val currentChapter = chapters.getOrNull(currentChapterIndex)

@@ -244,8 +244,8 @@ private fun MainNavHost(
     val navScope = rememberCoroutineScope()
     // One duration for forward and back, taken from the shared motion scale. The slide is a
     // sixteenth of the screen: enough to show the direction, short enough to never feel laggy.
-    val enterMillis = if (reduceMotion) 0 else MangaMotion.Standard
-    val exitMillis = if (reduceMotion) 0 else MangaMotion.Fast
+    val enterMillis = MangaMotion.duration(MangaMotion.Standard, reduceMotion)
+    val exitMillis = MangaMotion.duration(MangaMotion.Fast, reduceMotion)
     androidx.navigation.compose.NavHost(
         navController = navController,
         startDestination = DrawerDestination.startRoute,

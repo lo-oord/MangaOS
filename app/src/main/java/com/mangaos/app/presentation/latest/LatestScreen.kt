@@ -114,6 +114,7 @@ fun LatestScreen(
                     listState = listState,
                     onMangaClick = onMangaClick,
                     onRetry = viewModel::retry,
+                    onClearSearch = { viewModel.onQueryChange("") },
                 )
             } else {
                 when (val current = state) {
@@ -174,6 +175,7 @@ private fun SearchBody(
     listState: androidx.compose.foundation.lazy.LazyListState,
     onMangaClick: (Manga) -> Unit,
     onRetry: () -> Unit,
+    onClearSearch: () -> Unit,
 ) {
     when (searchState) {
         LatestSearchState.Idle, LatestSearchState.Loading -> if (viewMode == MangaViewMode.GRID) {
@@ -187,6 +189,8 @@ private fun SearchBody(
                 EmptyState(
                     icon = Icons.Outlined.SearchOff,
                     title = stringResource(R.string.search_no_results),
+                    actionLabel = stringResource(R.string.search_clear),
+                    onAction = onClearSearch,
                 )
             } else {
                 val footer: @Composable () -> Unit = {

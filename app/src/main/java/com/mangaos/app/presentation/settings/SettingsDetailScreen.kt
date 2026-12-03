@@ -1,5 +1,10 @@
 package com.mangaos.app.presentation.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +75,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangaos.app.R
@@ -118,6 +124,41 @@ fun SettingsDetailScreen(
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val darkTheme = themeMode.resolveDark(isSystemInDarkTheme())
+
+    val notificationsPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.update { it.copy(notificationsEnabled = granted) }
+        if (!granted) {
+            scope.launch {
+                snackbar.showSnackbar(
+                    context.getString(R.string.settings_notifications_permission_denied),
+                )
+            }
+        }
+    }
+
+    /**
+     * On Android 13+ a notification switch is only real once the runtime permission is granted.
+     * Turning it on asks for that permission first; a refusal leaves it off instead of showing
+     * an "on" state that the system silently drops.
+     */
+    fun setNotificationsEnabled(enabled: Boolean) {
+        if (!enabled) {
+            viewModel.update { it.copy(notificationsEnabled = false) }
+            return
+        }
+        val needsGrant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsGrant) {
+            notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.update { it.copy(notificationsEnabled = true) }
+        }
+    }
 
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showThemeSheet by remember { mutableStateOf(false) }
@@ -190,9 +231,7 @@ fun SettingsDetailScreen(
                             icon = Icons.Outlined.NotificationsActive,
                             title = stringResource(R.string.settings_notifications_enabled),
                             checked = app.notificationsEnabled,
-                            onCheckedChange = { value ->
-                                viewModel.update { it.copy(notificationsEnabled = value) }
-                            },
+                            onCheckedChange = { value -> setNotificationsEnabled(value) },
                             showDivider = true,
                         )
                         SettingsSwitchRow(
@@ -332,18 +371,6 @@ fun SettingsDetailScreen(
                         }
                     }
                 }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_section_behavior)) {
-                        SettingsSwitchRow(
-                            icon = Icons.Outlined.Refresh,
-                            title = stringResource(R.string.settings_behavior_refresh_on_open),
-                            checked = app.autoRefreshOnOpen,
-                            onCheckedChange = { value ->
-                                viewModel.update { it.copy(autoRefreshOnOpen = value) }
-                            },
-                        )
-                    }
-                }
             }
 
             SettingsSection.PERFORMANCE -> {
@@ -381,6 +408,7 @@ fun SettingsDetailScreen(
                     SettingsSwitchRow(
                         icon = Icons.Outlined.Animation,
                         title = stringResource(R.string.settings_interaction_reduce_motion),
+                        subtitle = stringResource(R.string.settings_interaction_reduce_motion_desc),
                         checked = app.reduceMotion,
                         onCheckedChange = { value ->
                             viewModel.update { it.copy(reduceMotion = value) }

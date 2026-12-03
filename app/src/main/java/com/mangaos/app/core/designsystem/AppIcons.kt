@@ -253,7 +253,7 @@ fun AppIcon(
     val target = iconRoleColor(if (active) activeRole else role)
     val tint by animateColorAsState(
         targetValue = target,
-        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
+        animationSpec = tween(durationMillis = MangaMotion.duration(180, reduceMotion)),
         label = "iconTint",
     )
     val scale by animateFloatAsState(

@@ -155,7 +155,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     val progressTarget = (step + 1).toFloat() / OnboardingViewModel.STEP_COUNT
     val progress by animateFloatAsState(
         targetValue = progressTarget,
-        animationSpec = tween(if (reduceMotion) 0 else 260),
+        animationSpec = tween(MangaMotion.duration(260, reduceMotion)),
         label = "onboardingProgress",
     )
 
@@ -250,13 +250,13 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                         // Forward and back move in opposite directions, so the wizard's motion
                         // matches the arrow the reader just pressed; the shift is a tenth of the
                         // width, a nudge rather than a page flip.
-                        val duration = if (reduceMotion) 0 else 240
+                        val duration = MangaMotion.duration(240, reduceMotion)
                         val forward = direction >= 0
                         val enter = fadeIn(tween(duration)) +
                             slideInHorizontally(tween(duration)) { width ->
                                 if (forward) width / 10 else -width / 10
                             }
-                        val exit = fadeOut(tween(if (reduceMotion) 0 else 160)) +
+                        val exit = fadeOut(tween(MangaMotion.duration(160, reduceMotion))) +
                             slideOutHorizontally(tween(duration)) { width ->
                                 if (forward) -width / 10 else width / 10
                             }
@@ -620,7 +620,7 @@ private fun GenresStep(selected: Set<String>, onToggle: (String) -> Unit) {
                     } else {
                         glassPanelFill()
                     },
-                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+                    animationSpec = tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion)),
                     label = "genreFill",
                 )
                 val stroke by animateColorAsState(
@@ -629,7 +629,7 @@ private fun GenresStep(selected: Set<String>, onToggle: (String) -> Unit) {
                     } else {
                         MaterialTheme.colorScheme.outlineVariant
                     },
-                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+                    animationSpec = tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion)),
                     label = "genreStroke",
                 )
                 val contentColor by animateColorAsState(
@@ -638,7 +638,7 @@ private fun GenresStep(selected: Set<String>, onToggle: (String) -> Unit) {
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+                    animationSpec = tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion)),
                     label = "genreContent",
                 )
                 Surface(
@@ -699,7 +699,7 @@ private fun TypesStep(selected: Set<String>, onToggle: (String) -> Unit) {
                     } else {
                         glassPanelFill()
                     },
-                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+                    animationSpec = tween(MangaMotion.duration(MangaMotion.Standard, reduceMotion)),
                     label = "typeFill",
                 )
                 val stroke by animateColorAsState(
@@ -708,7 +708,7 @@ private fun TypesStep(selected: Set<String>, onToggle: (String) -> Unit) {
                     } else {
                         MaterialTheme.colorScheme.outlineVariant
                     },
-                    animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+                    animationSpec = tween(MangaMotion.duration(MangaMotion.Standard, reduceMotion)),
                     label = "typeStroke",
                 )
                 Surface(
@@ -820,7 +820,7 @@ private fun SelectionSurface(
         } else {
             glassPanelFill()
         },
-        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+        animationSpec = tween(MangaMotion.duration(MangaMotion.Standard, reduceMotion)),
         label = "selectionFill",
     )
     val stroke by animateColorAsState(
@@ -829,7 +829,7 @@ private fun SelectionSurface(
         } else {
             MaterialTheme.colorScheme.outlineVariant
         },
-        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Standard),
+        animationSpec = tween(MangaMotion.duration(MangaMotion.Standard, reduceMotion)),
         label = "selectionStroke",
     )
     Surface(
@@ -896,12 +896,12 @@ private fun ThemePreviewCard(
     }
     val strokeWidth by animateDpAsState(
         targetValue = if (active) 2.dp else 1.dp,
-        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+        animationSpec = tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion)),
         label = "themeStrokeWidth",
     )
     val strokeColor by animateColorAsState(
         targetValue = if (active) swatches.accent else swatches.surface.copy(alpha = 0.85f),
-        animationSpec = tween(if (reduceMotion) 0 else MangaMotion.Fast),
+        animationSpec = tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion)),
         label = "themeStroke",
     )
     Surface(

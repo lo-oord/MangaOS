@@ -115,8 +115,11 @@ object MangaCards {
     /** Corner of the list thumbnail, a little tighter because it is smaller. */
     val innerRadius = 10.dp
 
-    val gridGap = 10.dp
-    val rowGap = 18.dp
+    val gridGap = 12.dp
+    val rowGap = 16.dp
+
+    /** The vertical gap the list keeps between rows; the same rhythm as the grid. */
+    val listGap = 12.dp
 
     /** Distance between the artwork and its text; zero would join them back together. */
     val coverGap = 8.dp
@@ -137,8 +140,7 @@ object MangaCards {
 
     val listCoverWidth = 68.dp
     val listSpacing = 12.dp
-    val listMinHeight = 100.dp
-    val listPadding = 2.dp
+    val listMinHeight = 92.dp
 
     val markSize = 22.dp
     val markInset = 6.dp
@@ -241,8 +243,7 @@ fun MangaListCard(
             }
             .clip(RoundedCornerShape(MangaCards.radius))
             .then(clickModifier(onClick, onLongClick, interaction))
-            .heightIn(min = MangaCards.listMinHeight)
-            .padding(MangaCards.listPadding),
+            .heightIn(min = MangaCards.listMinHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(
@@ -597,7 +598,7 @@ fun MangaList(
             top = Spacing.sm,
             bottom = Spacing.xl,
         ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(MangaCards.listGap),
     ) {
         items(items = items, key = { it.manga.key }) { item ->
             Column {
@@ -664,8 +665,8 @@ fun MangaCollection(
     AnimatedContent(
         targetState = viewMode,
         transitionSpec = {
-            fadeIn(tween(if (reduceMotion) 0 else MangaMotion.Standard)) togetherWith
-                fadeOut(tween(if (reduceMotion) 0 else MangaMotion.Fast))
+            fadeIn(tween(MangaMotion.duration(MangaMotion.Standard, reduceMotion))) togetherWith
+                fadeOut(tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion)))
         },
         label = "mangaCollectionMode",
     ) { mode ->

@@ -247,13 +247,11 @@ fun MangaListSkeleton(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .padding(Spacing.screen),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(MangaCards.listGap),
     ) {
         repeat(6) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = MangaCards.listPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShimmerBlock(

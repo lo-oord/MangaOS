@@ -1,5 +1,12 @@
 package com.mangaos.app.presentation.manga
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,18 +15,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,14 +45,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangaos.app.R
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.designsystem.Spacing
+import com.mangaos.app.core.ui.LocalReduceMotion
 import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.UiState
 import com.mangaos.app.core.ui.components.EmptyState
@@ -78,6 +98,7 @@ fun MangaListScreen(
     val searchActive by remember { derivedStateOf { viewModel.query.isNotBlank() } }
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val filterOptions by viewModel.filterOptions.collectAsStateWithLifecycle()
+    val reduceMotion = LocalReduceMotion.current
 
     val selection = rememberSelectionState()
     val snackbarHostState = LocalSnackbarHostState.current
@@ -122,8 +143,16 @@ fun MangaListScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         // The row appears only when the active source really offers narrowing, so a source
-        // without filters never shows a row of dead controls.
-        if (searchActive && !filterOptions.isEmpty) {
+        // without filters never shows a row of dead controls. It slides open with the search
+        // instead of appearing abruptly under the bar.
+        val chipDuration = MangaMotion.duration(MangaMotion.Standard, reduceMotion)
+        AnimatedVisibility(
+            visible = searchActive && !filterOptions.isEmpty,
+            enter = fadeIn(tween(chipDuration, easing = MangaMotion.Easing)) +
+                expandVertically(tween<IntSize>(chipDuration, easing = MangaMotion.Easing)),
+            exit = fadeOut(tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion))) +
+                shrinkVertically(tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion))),
+        ) {
             SearchFilterRow(
                 filters = filters,
                 options = filterOptions,
@@ -160,6 +189,8 @@ fun MangaListScreen(
                         EmptyState(
                             icon = Icons.Outlined.SearchOff,
                             title = stringResource(R.string.search_no_results),
+                            actionLabel = stringResource(R.string.search_clear),
+                            onAction = { viewModel.onQueryChange("") },
                         )
                     } else {
                         MangaCollection(
@@ -223,12 +254,15 @@ private fun SearchFilterRow(
     onTagChange: (String?) -> Unit,
 ) {
     val all = stringResource(R.string.search_filter_all)
+    val reduceMotion = LocalReduceMotion.current
+    val hasFilter = filters.sort != null || filters.status != null || filters.tags.isNotEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+            .padding(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         FilterMenu(
             label = when (filters.sort) {
@@ -238,6 +272,7 @@ private fun SearchFilterRow(
                 "created_at" -> stringResource(R.string.search_sort_added)
                 else -> stringResource(R.string.search_filter_sort)
             },
+            icon = Icons.Outlined.Sort,
             active = filters.sort != null,
             options = listOf<Pair<String?, String>>(
                 null to all,
@@ -254,6 +289,7 @@ private fun SearchFilterRow(
                 "completed" -> stringResource(R.string.status_completed)
                 else -> stringResource(R.string.search_filter_status)
             },
+            icon = Icons.Outlined.FilterList,
             active = filters.status != null,
             options = listOf<Pair<String?, String>>(
                 null to all,
@@ -264,6 +300,7 @@ private fun SearchFilterRow(
         )
         FilterMenu(
             label = filters.tags.firstOrNull() ?: stringResource(R.string.search_filter_genre),
+            icon = Icons.Outlined.Category,
             active = filters.tags.isNotEmpty(),
             // The endpoint can return hundreds of tags; the menu stays usable by showing the
             // first screenful of them instead of a list nobody can scroll through.
@@ -271,12 +308,43 @@ private fun SearchFilterRow(
                 options.tags.take(MangaFilters.MAX_TAGS).map { it to it },
             onSelect = onTagChange,
         )
+        // One tap back to the unfiltered results, and only while something is actually
+        // filtering them; a permanently visible reset button would be a dead control.
+        AnimatedVisibility(
+            visible = hasFilter,
+            enter = fadeIn(tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion))) +
+                expandVertically(tween(MangaMotion.duration(MangaMotion.Standard, reduceMotion))),
+            exit = fadeOut(tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion))) +
+                shrinkVertically(tween(MangaMotion.duration(MangaMotion.Fast, reduceMotion))),
+        ) {
+            AssistChip(
+                onClick = {
+                    onSortChange(null)
+                    onStatusChange(null)
+                    onTagChange(null)
+                },
+                label = {
+                    Text(
+                        text = stringResource(R.string.search_filter_clear),
+                        maxLines = 1,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+        }
     }
 }
 
 @Composable
 private fun FilterMenu(
     label: String,
+    icon: ImageVector,
     active: Boolean,
     options: List<Pair<String?, String>>,
     onSelect: (String?) -> Unit,
@@ -286,6 +354,20 @@ private fun FilterMenu(
         FilterChip(
             selected = active,
             onClick = { expanded = true },
+            leadingIcon = {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
             label = {
                 Text(
                     text = label,
@@ -293,6 +375,7 @@ private fun FilterMenu(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
+            modifier = Modifier.animateContentSize(),
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (value, text) ->

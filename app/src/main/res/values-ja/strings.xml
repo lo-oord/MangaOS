@@ -558,4 +558,8 @@
     <string name="update_failed_message">ダウンロードに失敗しました。接続を確認して再試行してください。</string>
     <string name="update_progress_label">更新をダウンロード中</string>
     <string name="update_permission_note">Android が MangaOS からのインストール許可を求める場合があります。</string>
+    <string name="search_filter_clear">フィルターを解除</string>
+    <string name="search_clear">検索をクリア</string>
+    <string name="settings_notifications_permission_denied">通知がブロックされています。Android の設定で許可してください。</string>
+    <string name="settings_interaction_reduce_motion_desc">トランジションや動きのある効果を停止します。</string>
 </resources>

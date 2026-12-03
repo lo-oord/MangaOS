@@ -1,7 +1,16 @@
 package com.mangaos.app.core.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,10 +48,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mangaos.app.R
-import com.mangaos.app.core.designsystem.glassPanelBorder
+import com.mangaos.app.core.designsystem.MangaMotion
 import com.mangaos.app.core.designsystem.glassPanelFill
+import com.mangaos.app.core.ui.LocalReduceMotion
 
 /*
  * The animated search in the top app bar.
@@ -145,8 +156,12 @@ internal fun TopBarSearchToggle(
 }
 
 /**
- * The field that replaces the title. It requests focus on the first frame after it is composed,
- * so the keyboard opens against the measured bar instead of bouncing the layout.
+ * The field that replaces the title.
+ *
+ * It is one quiet pane with a focus ring: the fill and the hairline animate to the accent while
+ * the keyboard is up, the clear button scales in only when there is something to clear, and the
+ * field requests focus on the first frame after it is composed so the keyboard opens against the
+ * measured bar instead of bouncing the layout.
  */
 @Composable
 internal fun TopBarSearchField(
@@ -156,8 +171,40 @@ internal fun TopBarSearchField(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val reduceMotion = LocalReduceMotion.current
+    val duration = MangaMotion.duration(MangaMotion.Standard, reduceMotion)
+    val shape = RoundedCornerShape(14.dp)
     val value = binding.query()
+
+    val fill by animateColorAsState(
+        targetValue = if (focused) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            glassPanelFill()
+        },
+        animationSpec = tween(duration),
+        label = "searchFieldFill",
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (focused) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(duration),
+        label = "searchFieldStroke",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (focused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(duration),
+        label = "searchFieldIcon",
+    )
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -168,23 +215,23 @@ internal fun TopBarSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height(44.dp)
             .clip(shape)
-            .background(glassPanelFill())
-            .border(glassPanelBorder(), shape)
-            .padding(start = 10.dp, end = 2.dp),
+            .background(fill)
+            .border(1.dp, stroke, shape)
+            .padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = Icons.Outlined.Search,
             contentDescription = null,
-            modifier = Modifier.size(17.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+            tint = iconTint,
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 9.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
@@ -194,6 +241,7 @@ internal fun TopBarSearchField(
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
                 singleLine = true,
+                interactionSource = interaction,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
@@ -212,25 +260,29 @@ internal fun TopBarSearchField(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     innerTextField()
                 },
             )
         }
-        if (value.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = value.isNotEmpty(),
+            enter = fadeIn(tween(duration)) + scaleIn(tween(duration), initialScale = 0.7f),
+            exit = fadeOut(tween(duration)) + scaleOut(tween(duration), targetScale = 0.7f),
+        ) {
             IconButton(
                 onClick = { binding.onQueryChange("") },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(38.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(R.string.cd_clear_search),
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(17.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
-
