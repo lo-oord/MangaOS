@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,9 +49,9 @@ import com.mangaos.app.core.ui.LocalReduceMotion
 @Composable
 fun AppTopBar(
     title: String,
-    navigationIcon: ImageVector,
-    navigationDescription: String,
-    onNavigationClick: () -> Unit,
+    navigationIcon: ImageVector? = null,
+    navigationDescription: String? = null,
+    onNavigationClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     search: TopBarSearchController? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -97,12 +100,16 @@ fun AppTopBar(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIconButton(
-                            icon = navigationIcon,
-                            contentDescription = navigationDescription,
-                            onClick = onNavigationClick,
-                        )
-                        Spacer(Modifier.width(Spacing.xs))
+                        if (navigationIcon != null) {
+                            AppIconButton(
+                                icon = navigationIcon,
+                                contentDescription = navigationDescription.orEmpty(),
+                                onClick = onNavigationClick,
+                            )
+                            Spacer(Modifier.width(Spacing.xs))
+                        } else {
+                            Spacer(Modifier.width(Spacing.sm))
+                        }
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleLarge,
@@ -125,6 +132,32 @@ fun AppTopBar(
             if (controller != null && binding != null) {
                 TopBarSearchToggle(controller = controller)
             }
+        }
+    }
+}
+
+/** A header icon with an optional unread dot, used for notifications. */
+@Composable
+fun TopBarAction(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    badge: Int = 0,
+) {
+    Box {
+        AppIconButton(
+            icon = icon,
+            contentDescription = description,
+            onClick = onClick,
+        )
+        if (badge > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 7.dp, end = 7.dp)
+                    .size(8.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
         }
     }
 }

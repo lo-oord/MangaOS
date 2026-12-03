@@ -5,10 +5,12 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,7 +49,33 @@ object Routes {
         "local/${Uri.encode(sourceId)}/${Uri.encode(mangaId)}"
 }
 
-/** Drawer destinations, in the order required by the product specification. */
+/**
+ * The three primary destinations of the floating navigation bar. Everything else — the library,
+ * downloads, sources, storage, settings and about — lives inside the profile tab, so the bar can
+ * stay three items wide on every screen size.
+ */
+enum class PrimaryDestination(
+    val route: String,
+    @StringRes val labelRes: Int,
+    val icon: ImageVector,
+) {
+    LATEST("latest", R.string.nav_latest, Icons.Outlined.NewReleases),
+    EXPLORE("manga", R.string.nav_explore, Icons.Outlined.Explore),
+    PROFILE(Routes.PROFILE, R.string.nav_profile, Icons.Outlined.Person);
+
+    companion object {
+        /** The tab that owns a route, used to keep the bar lit on nested screens. */
+        fun forRoute(route: String?): PrimaryDestination? = when {
+            route == null -> null
+            route == LATEST.route -> LATEST
+            route == EXPLORE.route -> EXPLORE
+            route == PROFILE.route -> PROFILE
+            else -> null
+        }
+    }
+}
+
+/** Secondary destinations, reachable from the profile tab. */
 enum class DrawerDestination(
     val route: String,
     @StringRes val labelRes: Int,

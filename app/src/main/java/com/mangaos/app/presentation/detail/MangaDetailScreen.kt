@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -128,6 +130,7 @@ import com.mangaos.app.core.util.ratingLabel
 import com.mangaos.app.core.util.relativeTime
 import com.mangaos.app.core.ui.components.EmptyState
 import com.mangaos.app.core.ui.components.MangaDetailSkeleton
+import com.mangaos.app.core.ui.components.MangaSearchField
 import com.mangaos.app.core.ui.components.PrimaryButton
 import com.mangaos.app.di.ServiceLocator
 import com.mangaos.app.domain.model.Chapter
@@ -229,7 +232,21 @@ private fun DetailContent(
                 .map { it.chapterId }
         }
     }
-    val visibleChapters = state.chapters
+    // Chapter search runs over the chapters already in memory: no request, no scroll jump, and
+    // its suggestions come from this work only.
+    var chapterQuery by remember { mutableStateOf("") }
+    val filteredChapters = remember(state.chapters, chapterQuery) {
+        val text = chapterQuery.trim()
+        if (text.isEmpty()) {
+            state.chapters
+        } else {
+            state.chapters.filter { chapter ->
+                chapter.number.contains(text, ignoreCase = true) ||
+                    chapter.title?.contains(text, ignoreCase = true) == true
+            }
+        }
+    }
+    val visibleChapters = filteredChapters
     // A refresh can drop chapters; the selection follows what is actually on screen.
     LaunchedEffect(state.chapters) { selection.retain(state.chapters.map { it.id }) }
     val readCount = remember(state.chapters, readChapters, manga.key) {
@@ -293,6 +310,22 @@ private fun DetailContent(
                 )
             }
 
+            item {
+                ChapterSearch(
+                    query = chapterQuery,
+                    onQueryChange = { chapterQuery = it },
+                    suggestions = if (chapterQuery.isBlank()) {
+                        listOfNotNull(resumeChapter)
+                    } else {
+                        filteredChapters.take(5)
+                    },
+                    continueChapterId = resumeChapter?.id,
+                    resultCount = chapterQuery.takeIf { it.isNotBlank() }?.let { filteredChapters.size },
+                    onOpenSuggestion = onOpenChapter,
+                    onFilterSuggestion = { chapter -> chapterQuery = chapter.number },
+                )
+            }
+
             when {
                 state.chaptersLoading -> item {
                     Column(
@@ -329,7 +362,13 @@ private fun DetailContent(
                     if (visibleChapters.isEmpty()) {
                         item {
                             Text(
-                                text = stringResource(R.string.detail_chapters_empty),
+                                text = stringResource(
+                                    if (chapterQuery.isBlank()) {
+                                        R.string.detail_chapters_empty
+                                    } else {
+                                        R.string.detail_chapters_no_match
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md),
@@ -993,6 +1032,83 @@ private fun DetailActionBar(
  * order. Anything the source does not provide is simply absent from the row.
  */
 /** Labelled rows keep author, artist, year and language aligned and never repeat each other. */
+/**
+ * The chapter search field and its suggestion strip.
+ *
+ * Inline suggestions are drawn from this work's chapters — the chapter the reader left off at,
+ * or the numbers and titles that match the query — so a tap either resumes reading or narrows
+ * the list. It is deliberately separate from the app-wide top-bar search.
+ */
+@Composable
+private fun ChapterSearch(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    suggestions: List<Chapter>,
+    continueChapterId: String?,
+    resultCount: Int?,
+    onOpenSuggestion: (Chapter) -> Unit,
+    onFilterSuggestion: (Chapter) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Spacing.xs),
+    ) {
+        MangaSearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = stringResource(R.string.detail_chapter_search_hint),
+        )
+        if (suggestions.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.xs))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                items(suggestions, key = { it.id }) { chapter ->
+                    val resume = query.isBlank() && chapter.id == continueChapterId
+                    AssistChip(
+                        onClick = {
+                            if (resume) onOpenSuggestion(chapter) else onFilterSuggestion(chapter)
+                        },
+                        label = {
+                            Text(
+                                text = buildString {
+                                    append("#")
+                                    append(chapter.number)
+                                    chapter.title?.takeIf { it.isNotBlank() && !resume }?.let {
+                                        append(" · ")
+                                        append(it)
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = if (resume) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Outlined.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+        if (resultCount != null) {
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = appString(R.string.detail_chapter_search_count, resultCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ChapterSectionHeader(
     count: Int,

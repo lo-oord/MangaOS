@@ -7,16 +7,26 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -30,13 +40,16 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -61,6 +74,7 @@ import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.ui.LocalReduceMotion
 import com.mangaos.app.core.ui.LocalSnackbarHostState
 import com.mangaos.app.core.ui.UiState
+import com.mangaos.app.core.ui.components.AppBottomSheet
 import com.mangaos.app.core.ui.components.EmptyState
 import com.mangaos.app.core.ui.components.ErrorState
 import com.mangaos.app.core.ui.components.MangaCardItem
@@ -79,6 +93,7 @@ import com.mangaos.app.sources.core.SourceFilterOptions
 import com.mangaos.app.sources.core.SourceFilters
 import com.mangaos.app.presentation.common.GuestNeed
 import com.mangaos.app.presentation.common.LocalGuestGate
+import com.mangaos.app.presentation.common.SourcePickerSheet
 import kotlinx.coroutines.launch
 
 @Composable
@@ -106,6 +121,16 @@ fun MangaListScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val guestGate = LocalGuestGate.current
+
+    // Explore browses one source at a time when one is chosen from its selector; with no choice
+    // it keeps showing the merged catalogue of every enabled source.
+    var sourceFilter by remember { mutableStateOf<String?>(null) }
+    var showSourcePicker by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
+    val chosenSourceName = remember(sources, sourceFilter) {
+        sources.firstOrNull { it.id == sourceFilter }?.name
+    }
+    val activeFilterCount = listOf(filters.sort, filters.status).count { it != null } + filters.tags.size
 
     val visibleMangas = when (val current = state) {
         is UiState.Content -> current.data
@@ -142,10 +167,38 @@ fun MangaListScreen(
         onQueryChange = viewModel::onQueryChange,
     )
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // The row appears only when the active source really offers narrowing, so a source
-        // without filters never shows a row of dead controls. It slides open with the search
-        // instead of appearing abruptly under the bar.
+    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // One permanent filter entry point, so filters are reachable without a search, followed
+        // by the active chips that can be cleared one by one.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            AssistChip(
+                onClick = { showFilters = true },
+                label = {
+                    Text(
+                        text = if (activeFilterCount > 0) {
+                            stringResource(R.string.explore_filter_count, activeFilterCount)
+                        } else {
+                            stringResource(R.string.explore_filter_button)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+        }
         val chipDuration = MangaMotion.duration(MangaMotion.Standard, reduceMotion)
         AnimatedVisibility(
             visible = searchActive && !filterOptions.isEmpty,
@@ -185,7 +238,8 @@ fun MangaListScreen(
                     onAction = viewModel::load,
                 )
                 is UiState.Content -> {
-                    val visible = current.data
+                    val all = current.data
+                    val visible = if (sourceFilter == null) all else all.filter { it.sourceId == sourceFilter }
                     if (visible.isEmpty()) {
                         EmptyState(
                             icon = Icons.Outlined.SearchOff,
@@ -240,6 +294,203 @@ fun MangaListScreen(
             }
         }
     }
+
+        // A compact source pill in the lower reading corner: choosing a server opens a short
+        // sheet over this page instead of a full screen, and it never crowds the search field.
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = Spacing.screen, bottom = Spacing.md)
+                .clickable { showSourcePicker = true },
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Extension,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(Spacing.xs))
+                Text(
+                    text = chosenSourceName ?: stringResource(R.string.explore_source_all),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ArrowDropDown,
+                    contentDescription = stringResource(R.string.explore_source_selector_cd),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+
+    if (showSourcePicker) {
+        SourcePickerSheet(
+            sources = sources,
+            selectedId = sourceFilter,
+            onSelect = { id ->
+                sourceFilter = id
+                showSourcePicker = false
+            },
+            onSelectAll = {
+                sourceFilter = null
+                showSourcePicker = false
+            },
+            onManage = {
+                showSourcePicker = false
+                onOpenSources()
+            },
+            onDismiss = { showSourcePicker = false },
+        )
+    }
+
+    if (showFilters) {
+        ExploreFilterSheet(
+            filters = filters,
+            options = filterOptions,
+            onSortChange = viewModel::onSortChange,
+            onStatusChange = viewModel::onStatusChange,
+            onTagChange = viewModel::onTagChange,
+            onDismiss = { showFilters = false },
+        )
+    }
+}
+
+/**
+ * The filter sheet: the same three narrowings the source understands, grouped and scrollable,
+ * with one reset action and one apply action instead of a row of chips that runs off screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExploreFilterSheet(
+    filters: SourceFilters,
+    options: SourceFilterOptions,
+    onSortChange: (String?) -> Unit,
+    onStatusChange: (String?) -> Unit,
+    onTagChange: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val all = stringResource(R.string.search_filter_all)
+    AppBottomSheet(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.explore_filter_title),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            FilterGroup(title = stringResource(R.string.search_filter_sort)) {
+                FilterOption(label = all, selected = filters.sort == null) { onSortChange(null) }
+                FilterOption(
+                    label = stringResource(R.string.search_sort_views),
+                    selected = filters.sort == "views",
+                ) { onSortChange("views") }
+                FilterOption(
+                    label = stringResource(R.string.search_sort_latest),
+                    selected = filters.sort == "latest",
+                ) { onSortChange("latest") }
+                FilterOption(
+                    label = stringResource(R.string.search_sort_rating),
+                    selected = filters.sort == "rating",
+                ) { onSortChange("rating") }
+                FilterOption(
+                    label = stringResource(R.string.search_sort_added),
+                    selected = filters.sort == "created_at",
+                ) { onSortChange("created_at") }
+            }
+            FilterGroup(title = stringResource(R.string.search_filter_status)) {
+                FilterOption(label = all, selected = filters.status == null) { onStatusChange(null) }
+                FilterOption(
+                    label = stringResource(R.string.status_ongoing),
+                    selected = filters.status == "ongoing",
+                ) { onStatusChange("ongoing") }
+                FilterOption(
+                    label = stringResource(R.string.status_completed),
+                    selected = filters.status == "completed",
+                ) { onStatusChange("completed") }
+            }
+            if (options.tags.isNotEmpty()) {
+                FilterGroup(title = stringResource(R.string.search_filter_genre)) {
+                    FilterOption(label = all, selected = filters.tags.isEmpty()) { onTagChange(null) }
+                    options.tags.take(MangaFilters.MAX_TAGS).forEach { tag ->
+                        FilterOption(
+                            label = tag,
+                            selected = tag in filters.tags,
+                        ) { onTagChange(tag) }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.sm),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(
+                    onClick = {
+                        onSortChange(null)
+                        onStatusChange(null)
+                        onTagChange(null)
+                    },
+                ) {
+                    Text(stringResource(R.string.explore_filter_reset))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.explore_filter_apply),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.sm, bottom = Spacing.xs),
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun FilterOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+    )
 }
 
 /**

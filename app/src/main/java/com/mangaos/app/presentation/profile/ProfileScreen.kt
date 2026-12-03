@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,14 @@ import android.content.Context
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material.icons.outlined.Settings
 import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.AppIcon
 import com.mangaos.app.core.designsystem.GlassSurface
@@ -97,11 +105,17 @@ import kotlinx.coroutines.launch
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     onOpenDevices: () -> Unit = {},
+    onOpenRoute: (String) -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    unreadNotifications: Int = 0,
     viewModel: ProfileViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sync by viewModel.syncStatus.collectAsStateWithLifecycle()
     val localProfile by ServiceLocator.user.profile.collectAsStateWithLifecycle()
+    val libraryWorks by ServiceLocator.library.works.collectAsStateWithLifecycle()
+    val readingProgress by ServiceLocator.library.progress.collectAsStateWithLifecycle()
+    val readChapters by ServiceLocator.library.readChapters.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
@@ -160,6 +174,8 @@ fun ProfileScreen(
             onCreate = { guestGate.start(AuthMode.SIGN_UP) },
             onSignIn = { guestGate.start(AuthMode.SIGN_IN) },
             onLeave = { showLeaveGuest = true },
+            onOpenRoute = onOpenRoute,
+            onOpenNotifications = onOpenNotifications,
         )
         if (showLeaveGuest) {
             AppDialog(
@@ -199,6 +215,67 @@ fun ProfileScreen(
                 },
                 onEditName = { editing = ProfileField.DISPLAY_NAME },
             )
+        }
+
+        item {
+            ReadingStats(
+                works = libraryWorks.size,
+                reading = readingProgress.size,
+                chapters = readChapters.size,
+            )
+        }
+
+        // Everything that used to sit in the side menu is reached from here, in two groups:
+        // the reader's own content first, then the application itself.
+        item {
+            AccountSection(title = stringResource(R.string.profile_section_content)) {
+                SettingsRow(
+                    icon = Icons.Outlined.CollectionsBookmark,
+                    title = stringResource(R.string.nav_library),
+                    onClick = { onOpenRoute("library") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Download,
+                    title = stringResource(R.string.nav_downloads),
+                    onClick = { onOpenRoute("downloads") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.NotificationsNone,
+                    title = stringResource(R.string.notifications_title),
+                    value = if (unreadNotifications > 0) unreadNotifications.toString() else null,
+                    onClick = onOpenNotifications,
+                )
+            }
+        }
+
+        item {
+            AccountSection(title = stringResource(R.string.profile_section_app)) {
+                SettingsRow(
+                    icon = Icons.Outlined.Extension,
+                    title = stringResource(R.string.nav_sources),
+                    onClick = { onOpenRoute("sources") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.SdStorage,
+                    title = stringResource(R.string.nav_storage),
+                    onClick = { onOpenRoute("storage") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Settings,
+                    title = stringResource(R.string.nav_settings),
+                    onClick = { onOpenRoute("settings") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Info,
+                    title = stringResource(R.string.nav_about),
+                    onClick = { onOpenRoute("about") },
+                )
+            }
         }
 
         item {
@@ -843,6 +920,8 @@ private fun GuestProfile(
     onCreate: () -> Unit,
     onSignIn: () -> Unit,
     onLeave: () -> Unit,
+    onOpenRoute: (String) -> Unit,
+    onOpenNotifications: () -> Unit,
 ) {
     val name = stringResource(R.string.guest_display_name)
     LazyColumn(
@@ -907,6 +986,48 @@ private fun GuestProfile(
             )
         }
 
+        // A guest still reaches the application's own screens: leaving the side menu behind
+        // must not hide downloads, sources or settings from them.
+        item {
+            AccountSection(title = stringResource(R.string.profile_section_app)) {
+                SettingsRow(
+                    icon = Icons.Outlined.Download,
+                    title = stringResource(R.string.nav_downloads),
+                    onClick = { onOpenRoute("downloads") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.NotificationsNone,
+                    title = stringResource(R.string.notifications_title),
+                    onClick = onOpenNotifications,
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Extension,
+                    title = stringResource(R.string.nav_sources),
+                    onClick = { onOpenRoute("sources") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.SdStorage,
+                    title = stringResource(R.string.nav_storage),
+                    onClick = { onOpenRoute("storage") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Settings,
+                    title = stringResource(R.string.nav_settings),
+                    onClick = { onOpenRoute("settings") },
+                    showDivider = true,
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Info,
+                    title = stringResource(R.string.nav_about),
+                    onClick = { onOpenRoute("about") },
+                )
+            }
+        }
+
         item {
             ProfileCard {
                 SettingsRow(
@@ -929,6 +1050,68 @@ private fun ProfileCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(vertical = Spacing.xxs), content = content)
+    }
+}
+
+/**
+ * Three compact counters read straight from the library state: works saved, works in progress
+ * and chapters actually finished. No placeholder number is ever shown.
+ */
+@Composable
+private fun ReadingStats(works: Int, reading: Int, chapters: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        StatCard(
+            modifier = Modifier.weight(1f),
+            value = works.toString(),
+            label = stringResource(R.string.profile_stats_works),
+        )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            value = reading.toString(),
+            label = stringResource(R.string.profile_stats_reading),
+        )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            value = chapters.toString(),
+            label = stringResource(R.string.profile_stats_chapters),
+        )
+    }
+}
+
+@Composable
+private fun StatCard(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = Spacing.md, horizontal = Spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
+        }
     }
 }
 

@@ -60,6 +60,7 @@ fun SourcePickerSheet(
     onSelect: (String) -> Unit,
     onManage: () -> Unit,
     onDismiss: () -> Unit,
+    onSelectAll: (() -> Unit)? = null,
 ) {
     AppBottomSheet(onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -86,6 +87,14 @@ fun SourcePickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
+                if (onSelectAll != null) {
+                    SourceBubble(
+                        name = stringResource(R.string.explore_source_all),
+                        iconRes = null,
+                        selected = selectedId == null,
+                        onClick = onSelectAll,
+                    )
+                }
                 sources.forEach { source ->
                     SourceBubble(
                         name = source.name,

@@ -6,27 +6,27 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,10 +39,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mangaos.app.R
 import com.mangaos.app.core.designsystem.MangaMotion
-import com.mangaos.app.core.ui.components.AppDrawer
+import com.mangaos.app.core.designsystem.Spacing
 import com.mangaos.app.core.ui.components.AppDialog
 import com.mangaos.app.core.ui.components.AppTopBar
+import com.mangaos.app.core.ui.components.FloatingNavBar
 import com.mangaos.app.core.ui.components.LocalTopBarSearch
+import com.mangaos.app.core.ui.components.NavBarItem
+import com.mangaos.app.core.ui.components.TopBarAction
 import com.mangaos.app.core.ui.components.TopBarSearchController
 import com.mangaos.app.core.ui.components.ViewModeToggle
 import com.mangaos.app.core.util.findActivity
@@ -54,27 +57,38 @@ import com.mangaos.app.presentation.settings.SettingsSection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * The application shell.
+ *
+ * Three primary destinations live in a floating capsule at the bottom — Latest, Explore and the
+ * Profile control centre. Everything else is a nested screen reached from the profile tab, drawn
+ * with a back arrow and without the bar, so the reader always knows whether a tap switches tab or
+ * leaves a page.
+ *
+ * The bar is never drawn over the reader, the details page or a local work: those screens own the
+ * whole window. Content above it is padded by exactly the bar's height, so no list ever ends
+ * underneath it.
+ */
 @Composable
 fun MainScaffold(
     profile: UserProfile?,
     unreadNotifications: Int,
 ) {
     val navController = rememberNavController()
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val drawerDestination = DrawerDestination.fromRoute(currentRoute)
-    val isDrawerRoot = drawerDestination != null
+    val primary = PrimaryDestination.forRoute(currentRoute)
+    val isPrimary = primary != null
+    val showsBar = isPrimary
+    val showsTopBar = currentRoute != Routes.MANGA_DETAIL &&
+        currentRoute != Routes.LOCAL_DETAIL &&
+        currentRoute?.startsWith("reader") != true &&
+        primary != PrimaryDestination.PROFILE
 
     val viewMode by ServiceLocator.settings.viewMode.collectAsStateWithLifecycle(
         initialValue = MangaViewMode.GRID,
-    )
-    val showsViewToggle = currentRoute in listOf(
-        DrawerDestination.LATEST.route,
-        DrawerDestination.MANGA.route,
-        DrawerDestination.LIBRARY.route,
     )
     val appSettings by ServiceLocator.settings.appSettings.collectAsStateWithLifecycle(
         initialValue = AppSettings(),
@@ -104,9 +118,10 @@ fun MainScaffold(
         val preferences = ServiceLocator.settings.appSettings.first()
         if (preferences.restoreLastScreen) {
             val saved = ServiceLocator.settings.lastDestination.first()
-            if (saved != null && DrawerDestination.fromRoute(saved) != null && saved != currentRoute) {
+            val target = PrimaryDestination.forRoute(saved)
+            if (target != null && saved != currentRoute) {
                 navController.navigate(saved) {
-                    popUpTo(DrawerDestination.startRoute) { saveState = true }
+                    popUpTo(PrimaryDestination.LATEST.route) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
                 }
@@ -116,95 +131,109 @@ fun MainScaffold(
     }
 
     LaunchedEffect(currentRoute, restoredDestination) {
-        if (restoredDestination && isDrawerRoot && currentRoute != null) {
+        if (restoredDestination && isPrimary && currentRoute != null) {
             ServiceLocator.settings.setLastDestination(currentRoute)
         }
     }
 
-    BackHandler(enabled = isDrawerRoot && appSettings.confirmExit) {
-        showExitDialog = true
+    // Back on a primary tab returns to Latest first, and only Latest asks before leaving.
+    BackHandler(enabled = isPrimary) {
+        when {
+            currentRoute != PrimaryDestination.LATEST.route -> navigatePrimary(
+                navController,
+                PrimaryDestination.LATEST,
+            )
+            appSettings.confirmExit -> showExitDialog = true
+        }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // A drawer never covers the whole screen: 84% wide, at most 360dp.
-        val drawerWidth = minOf(maxWidth * 0.84f, 360.dp)
-
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            // The side drawer belongs to the main tabs only. Inside a work's details the
-            // gesture must scroll the page, never slide a menu over it.
-            gesturesEnabled = isDrawerRoot,
-            scrimColor = Color.Black.copy(alpha = 0.42f),
-            drawerContent = {
-                AppDrawer(
-                    profile = profile,
-                    unreadNotifications = unreadNotifications,
-                    currentRoute = currentRoute,
-                    modifier = Modifier.width(drawerWidth),
-                    onNavigate = { target ->
-                        scope.launch { drawerState.close() }
-                        if (currentRoute != target.route) {
-                            navController.navigate(target.route) {
-                                popUpTo(DrawerDestination.startRoute) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                // The bar floats; the content ends above it rather than sliding under it.
+                .padding(bottom = if (showsBar) 84.dp else 0.dp),
+        ) {
+            if (showsTopBar) {
+                AppTopBar(
+                    title = topBarTitle(currentRoute),
+                    navigationIcon = if (isPrimary) null else Icons.AutoMirrored.Outlined.ArrowBack,
+                    navigationDescription = stringResource(R.string.cd_back),
+                    onNavigationClick = {
+                        if (isPrimary) navigatePrimary(
+                            navController,
+                            PrimaryDestination.LATEST,
+                        ) else navController.popBackStack()
+                    },
+                    search = search,
+                    actions = {
+                        when (currentRoute) {
+                            PrimaryDestination.LATEST.route -> TopBarAction(
+                                icon = Icons.Outlined.NotificationsNone,
+                                description = stringResource(R.string.notifications_title),
+                                badge = unreadNotifications,
+                                onClick = {
+                                    navController.navigate(Routes.NOTIFICATIONS) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                            PrimaryDestination.EXPLORE.route -> ViewModeToggle(
+                                viewMode = viewMode,
+                                onToggle = {
+                                    scope.launch {
+                                        ServiceLocator.settings.setViewMode(viewMode.toggled())
+                                    }
+                                },
+                            )
                         }
                     },
-                    onNotificationsClick = {
-                        scope.launch { drawerState.close() }
-                        navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
-                    },
-                    onProfileClick = {
-                        scope.launch { drawerState.close() }
-                        navController.navigate(Routes.PROFILE) { launchSingleTop = true }
-                    },
                 )
-            },
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (currentRoute != Routes.MANGA_DETAIL && currentRoute != Routes.LOCAL_DETAIL &&
-                    currentRoute?.startsWith("reader") != true
-                ) {
-                    AppTopBar(
-                        title = topBarTitle(currentRoute),
-                        navigationIcon = if (isDrawerRoot) Icons.Outlined.Menu else Icons.AutoMirrored.Outlined.ArrowBack,
-                        navigationDescription = stringResource(
-                            if (isDrawerRoot) R.string.cd_menu else R.string.cd_back,
-                        ),
-                        onNavigationClick = {
-                            if (isDrawerRoot) {
-                                scope.launch { drawerState.open() }
-                            } else {
-                                navController.popBackStack()
-                            }
-                        },
-                        search = search,
-                        actions = {
-                            if (showsViewToggle) {
-                                ViewModeToggle(
-                                    viewMode = viewMode,
-                                    onToggle = {
-                                        scope.launch {
-                                            ServiceLocator.settings.setViewMode(viewMode.toggled())
-                                        }
-                                    },
-                                )
-                            }
-                        },
-                    )
-                }
-                CompositionLocalProvider(LocalTopBarSearch provides search) {
-                    MainNavHost(
-                        navController = navController,
-                        viewMode = viewMode,
-                        reduceMotion = appSettings.reduceMotion,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                }
             }
+            CompositionLocalProvider(LocalTopBarSearch provides search) {
+                MainNavHost(
+                    navController = navController,
+                    viewMode = viewMode,
+                    unreadNotifications = unreadNotifications,
+                    reduceMotion = appSettings.reduceMotion,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            }
+        }
+
+        if (showsBar) {
+            FloatingNavBar(
+                items = listOf(
+                    navbarItem(
+                        PrimaryDestination.LATEST,
+                        stringResource(PrimaryDestination.LATEST.labelRes),
+                    ),
+                    navbarItem(
+                        PrimaryDestination.EXPLORE,
+                        stringResource(PrimaryDestination.EXPLORE.labelRes),
+                    ),
+                    navbarItem(
+                        PrimaryDestination.PROFILE,
+                        stringResource(PrimaryDestination.PROFILE.labelRes),
+                        badge = unreadNotifications,
+                    ),
+                ),
+                selectedRoute = currentRoute,
+                onSelect = { route ->
+                    val target = PrimaryDestination.entries.firstOrNull { it.route == route }
+                        ?: return@FloatingNavBar
+                    navigatePrimary(navController, target)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = Spacing.sm)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth(),
+            )
         }
     }
 
@@ -223,8 +252,33 @@ fun MainScaffold(
     }
 }
 
+private fun navbarItem(
+    destination: PrimaryDestination,
+    label: String,
+    badge: Int = 0,
+): NavBarItem = NavBarItem(
+    route = destination.route,
+    label = label,
+    icon = destination.icon,
+    badge = badge,
+)
+
+/**
+ * Switches tabs while keeping each tab's own back stack and scroll position. The saved state is
+ * restored on return, so leaving Explore for a moment never throws away its results.
+ */
+private fun navigatePrimary(navController: NavHostController, target: PrimaryDestination) {
+    navController.navigate(target.route) {
+        popUpTo(PrimaryDestination.LATEST.route) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
 private fun topBarTitle(route: String?): String = when (route) {
+    PrimaryDestination.LATEST.route -> stringResource(R.string.app_wordmark)
+    PrimaryDestination.EXPLORE.route -> stringResource(R.string.nav_explore)
     Routes.NOTIFICATIONS -> stringResource(R.string.notifications_title)
     Routes.PROFILE -> stringResource(R.string.profile_screen_title)
     Routes.DEVICES -> stringResource(R.string.devices_title)
@@ -238,6 +292,7 @@ private fun topBarTitle(route: String?): String = when (route) {
 private fun MainNavHost(
     navController: NavHostController,
     viewMode: MangaViewMode,
+    unreadNotifications: Int,
     reduceMotion: Boolean,
     modifier: Modifier,
 ) {
@@ -248,7 +303,7 @@ private fun MainNavHost(
     val exitMillis = MangaMotion.duration(MangaMotion.Fast, reduceMotion)
     androidx.navigation.compose.NavHost(
         navController = navController,
-        startDestination = DrawerDestination.startRoute,
+        startDestination = PrimaryDestination.LATEST.route,
         modifier = modifier,
         enterTransition = {
             fadeIn(androidx.compose.animation.core.tween(enterMillis, easing = MangaMotion.Easing)) +
@@ -265,14 +320,17 @@ private fun MainNavHost(
         },
         popExitTransition = { fadeOut(androidx.compose.animation.core.tween(exitMillis)) },
     ) {
-        composable(DrawerDestination.LATEST.route) {
+        composable(PrimaryDestination.LATEST.route) {
             com.mangaos.app.presentation.latest.LatestScreen(
                 viewMode = viewMode,
                 onMangaClick = { navController.navigate(Routes.mangaDetail(it.sourceId, it.id)) },
                 onOpenSources = { navController.navigate(DrawerDestination.SOURCES.route) },
+                onOpenNotifications = {
+                    navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
+                },
             )
         }
-        composable(DrawerDestination.MANGA.route) {
+        composable(PrimaryDestination.EXPLORE.route) {
             com.mangaos.app.presentation.manga.MangaListScreen(
                 viewMode = viewMode,
                 onMangaClick = { navController.navigate(Routes.mangaDetail(it.sourceId, it.id)) },
@@ -283,21 +341,15 @@ private fun MainNavHost(
             com.mangaos.app.presentation.library.LibraryScreen(
                 viewMode = viewMode,
                 onMangaClick = { navController.navigate(Routes.mangaDetail(it.sourceId, it.id)) },
-                onBrowse = {
-                    navController.navigate(DrawerDestination.MANGA.route) {
-                        popUpTo(DrawerDestination.startRoute) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onBrowse = { navigatePrimary(navController, PrimaryDestination.EXPLORE) },
             )
         }
         composable(DrawerDestination.SOURCES.route) {
             com.mangaos.app.presentation.sources.SourcesScreen(
                 onOpenSource = { source ->
                     navScope.launch { ServiceLocator.settings.setLatestSourceId(source.id) }
-                    navController.navigate(DrawerDestination.LATEST.route) {
-                        popUpTo(DrawerDestination.startRoute) { saveState = true }
+                    navController.navigate(PrimaryDestination.LATEST.route) {
+                        popUpTo(PrimaryDestination.LATEST.route) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
@@ -362,6 +414,13 @@ private fun MainNavHost(
         composable(Routes.PROFILE) {
             com.mangaos.app.presentation.profile.ProfileScreen(
                 onOpenDevices = { navController.navigate(Routes.DEVICES) { launchSingleTop = true } },
+                onOpenRoute = { route ->
+                    navController.navigate(route) { launchSingleTop = true }
+                },
+                onOpenNotifications = {
+                    navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
+                },
+                unreadNotifications = unreadNotifications,
             )
         }
         composable(Routes.DEVICES) {
